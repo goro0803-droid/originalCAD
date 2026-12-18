@@ -1,0 +1,22 @@
+[package]
+name = "original-cad"
+version = "0.20.0"
+description = "2D CAD（DXF・DWG・JWW・SXF）の Windows アプリ版"
+license = "GPL-3.0-or-later"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+
+# 配布用は小さく速く
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

@@ -1,0 +1,34 @@
+{
+  "name": "original-cad",
+  "private": true,
+  "version": "0.20.0",
+  "description": "ブラウザと Windows で使える 2D CAD（DXF・DWG・JWW・SXF）",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "site": "node scripts/site.ts",
+    "site:preview": "vite preview --outDir site-dist --port 4173 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "samples": "node scripts/make-samples.ts",
+    "app": "node scripts/tauri.ts dev",
+    "app:build": "node scripts/tauri.ts build --no-bundle",
+    "app:installer": "node scripts/tauri.ts build",
+    "app:icon": "node scripts/tauri.ts icon src-tauri/app-icon.svg"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@mlightcad/libredwg-web": "0.9.4",
+    "@tauri-apps/api": "~2.12.5",
+    "@tauri-apps/plugin-dialog": "^2.8.4"
+  }
+}

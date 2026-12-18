@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- アプリのアイコンの元絵（npm run app:icon で各サイズのアイコンを作る） -->
+  <rect x="32" y="32" width="960" height="960" rx="210" fill="#2f6fb8"/>
+  <path d="M232 800V262l538 538z" fill="none" stroke="#fff" stroke-width="72" stroke-linejoin="round"/>
+  <circle cx="712" cy="318" r="122" fill="none" stroke="#ffcc33" stroke-width="64"/>
+</svg>

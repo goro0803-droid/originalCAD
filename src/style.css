@@ -1,0 +1,855 @@
+:root {
+  --bg: #22262d;
+  --panel: #2a2f37;
+  --panel2: #323843;
+  --border: #3b424e;
+  --text: #dfe3ea;
+  --muted: #98a1b0;
+  --accent: #5aa9ff;
+  --danger: #ff8a80;
+  --input: #1c2026;
+  font-family: 'Yu Gothic UI', 'Meiryo UI', Meiryo, system-ui, sans-serif;
+  font-size: 13px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+}
+
+#app {
+  display: grid;
+  grid-template-rows: 40px minmax(0, 1fr) auto 26px;
+  height: 100vh;
+}
+
+button {
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 4px 9px;
+  cursor: pointer;
+}
+button:hover {
+  background: var(--panel2);
+  border-color: var(--border);
+}
+button:active {
+  background: #3a4250;
+}
+
+select,
+input {
+  font: inherit;
+  color: var(--text);
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 3px 5px;
+  min-width: 0;
+}
+
+/* ---- メニューバー ---- */
+#menubar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.brand {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fff;
+}
+.menu {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+.sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  margin: 0 6px;
+}
+#samples {
+  margin-left: 6px;
+}
+.title {
+  margin-left: auto;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- 本体 ---- */
+#main {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr) 280px;
+  min-height: 0;
+}
+
+/* 英語のときは、左の列の文字が長いので少し広げる */
+html[lang='en'] #main {
+  grid-template-columns: 146px minmax(0, 1fr) 280px;
+}
+html[lang='en'] #samples {
+  width: 110px;
+}
+html[lang='en'] .menu button {
+  font-size: 12px;
+}
+
+#toolbar {
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow-y: auto;
+}
+#toolbar button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  padding: 5px 6px;
+}
+#toolbar svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#toolbar kbd {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--muted);
+  font-family: inherit;
+}
+.group-label {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 8px 4px 3px;
+}
+
+#canvas-wrap {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+}
+#view {
+  position: absolute;
+  inset: 0;
+  display: block;
+  cursor: none;
+  touch-action: none;
+}
+#canvas-wrap.dragging::after {
+  content: var(--drop-label, 'ここにドロップして開く');
+  position: absolute;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: 8px;
+  background: rgba(90, 169, 255, 0.08);
+  color: var(--accent);
+  font-size: 18px;
+  pointer-events: none;
+}
+
+/* ---- 右側パネル ---- */
+/* 広告の枠があるとき（公開用サイトのブラウザ版）は、右の列を 300px の広告が入る幅にし、下に広告を置く */
+#main:has(#ad-slot:not([hidden])) {
+  grid-template-columns: 118px minmax(0, 1fr) 308px;
+}
+html[lang='en'] #main:has(#ad-slot:not([hidden])) {
+  grid-template-columns: 146px minmax(0, 1fr) 308px;
+}
+#side:has(#ad-slot:not([hidden])) {
+  grid-template-rows: minmax(100px, 40%) minmax(0, 1fr) auto;
+}
+#ad-slot {
+  padding: 2px 3px 4px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+#ad-slot .ad-label {
+  display: block;
+  font-size: 10px;
+  color: var(--muted, #888);
+  text-align: left;
+}
+#ad-slot ins {
+  display: inline-block;
+  width: 300px;
+  height: 250px;
+}
+
+#side {
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  display: grid;
+  grid-template-rows: minmax(120px, 45%) minmax(0, 1fr);
+  min-height: 0;
+}
+.panel {
+  overflow: auto;
+  border-bottom: 1px solid var(--border);
+}
+.panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 10px;
+  background: var(--panel2);
+  font-weight: 600;
+}
+.small {
+  padding: 1px 7px;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.layer-list {
+  padding: 3px 0;
+}
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+}
+.layer-row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+.layer-row.current {
+  background: rgba(90, 169, 255, 0.16);
+}
+.layer-row.current .layer-name {
+  font-weight: 700;
+  color: #fff;
+}
+.layer-row.hidden .layer-name {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.layer-row .icon {
+  width: 22px;
+  padding: 1px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.layer-row .lock.on {
+  color: #f0c36a;
+}
+.swatch {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  margin: 0 4px 0 2px;
+  border: 1px solid rgba(0, 0, 0, 0.5);
+  border-radius: 2px;
+  flex: none;
+}
+.layer-name {
+  flex: 1;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 0;
+}
+.layer-count {
+  color: var(--muted);
+  font-size: 11px;
+  min-width: 2em;
+  text-align: right;
+}
+
+.props {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.prop-row {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+.prop-row > span:first-child {
+  color: var(--muted);
+}
+.prop-row .value {
+  overflow-wrap: anywhere;
+}
+.note {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+/* ---- コマンドライン ---- */
+#cmdbar {
+  background: #1b1f25;
+  border-top: 1px solid var(--border);
+}
+#cmd-log {
+  height: 88px;
+  overflow-y: auto;
+  padding: 4px 10px;
+  font-family: 'BIZ UDGothic', 'MS Gothic', monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+#cmd-log .error {
+  color: var(--danger);
+}
+.cmd-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 6px;
+  border-top: 1px solid #2a2f37;
+}
+#cmd-prompt {
+  color: var(--accent);
+  white-space: nowrap;
+  font-family: 'BIZ UDGothic', 'MS Gothic', monospace;
+}
+#cmd-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-family: 'BIZ UDGothic', 'MS Gothic', monospace;
+  font-size: 13px;
+}
+
+/* ---- ステータスバー ---- */
+#status {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 8px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+#status button {
+  padding: 0 9px;
+  color: var(--muted);
+}
+#status button.on {
+  color: #fff;
+  background: #2d5a87;
+  border-color: #3b6d9e;
+}
+#coords {
+  min-width: 230px;
+  font-family: 'BIZ UDGothic', Consolas, monospace;
+  white-space: pre;
+}
+.spacer {
+  flex: 1;
+}
+#info {
+  color: var(--muted);
+}
+
+/* ---- ダイアログ（保存） ---- */
+.dlg {
+  width: min(480px, calc(100vw - 32px));
+  padding: 0;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+}
+.dlg::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+.dlg form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px 14px;
+}
+.dlg h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.dlg fieldset {
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.dlg fieldset[hidden] {
+  display: none;
+}
+.dlg legend {
+  padding: 0 4px;
+  color: var(--muted);
+}
+.dlg-file {
+  color: var(--muted);
+  word-break: break-all;
+}
+.dlg-choice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+.dlg-choice input {
+  margin-top: 3px;
+}
+.dlg-choice small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.dlg-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+.dlg-check {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+}
+.dlg-note {
+  margin: 8px 0;
+}
+.dlg-note.warn,
+.dlg-hint.warn {
+  color: var(--danger);
+}
+.dlg-hint {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.dlg-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.dlg-buttons button {
+  min-width: 84px;
+  border-color: var(--border);
+}
+.dlg-buttons .primary {
+  color: #fff;
+  background: #2f6fb8;
+  border-color: #3f82cf;
+}
+.dlg-buttons .primary:hover {
+  background: #3a7fcc;
+}
+.dlg-muted {
+  color: var(--muted);
+}
+.dlg .num {
+  width: 76px;
+}
+.dlg button.small {
+  padding: 2px 8px;
+  border-color: var(--border);
+}
+.dlg button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---- 印刷・PDF の画面 ---- */
+.dlg.dlg-print {
+  width: min(960px, calc(100vw - 32px));
+}
+.print-body {
+  display: grid;
+  grid-template-columns: minmax(0, 330px) minmax(0, 1fr);
+  gap: 14px;
+}
+.print-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.print-settings fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ctb-info {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.ctb-info:empty {
+  display: none;
+}
+.print-settings select {
+  max-width: 100%;
+}
+.print-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.print-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 400px;
+  padding: 12px;
+  background: #4a515c;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.print-preview svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.5));
+}
+@media (max-width: 720px) {
+  .print-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .print-preview {
+    height: 260px;
+  }
+}
+
+/* ---- 印刷するときだけ、用紙の図面（#print-root）を出す ---- */
+#print-root {
+  display: none;
+}
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  body > :not(#print-root) {
+    display: none !important;
+  }
+  #print-root {
+    display: block !important;
+    overflow: hidden;
+    break-after: avoid;
+  }
+  #print-root svg {
+    display: block;
+  }
+}
+
+/* ---- まとめて変換の画面 ---- */
+.dlg.dlg-batch {
+  width: min(760px, calc(100vw - 32px));
+  /* 形式を選んで中身が増減しても上端が動かないよう、上に寄せて置く */
+  margin-top: max(16px, 6vh);
+  margin-bottom: auto;
+}
+.dlg-batch fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.batch-list {
+  max-height: 220px;
+  min-height: 60px;
+  overflow: auto;
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+.batch-empty {
+  padding: 18px 10px;
+  color: var(--muted);
+  text-align: center;
+}
+.batch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 3px 4px 3px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.batch-row:last-child {
+  border-bottom: none;
+}
+.batch-name,
+.batch-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.batch-status {
+  color: var(--muted);
+}
+.batch-row.run .batch-status {
+  color: var(--accent);
+}
+.batch-row.ok .batch-status {
+  color: #7fd88f;
+}
+.batch-row.ng .batch-status {
+  color: var(--danger);
+}
+.batch-del {
+  padding: 0 6px;
+  color: var(--muted);
+}
+.batch-sub {
+  padding-left: 4px;
+}
+.batch-sub[hidden],
+.dlg-hint[hidden] {
+  display: none;
+}
+.batch-dir {
+  flex: 1;
+  min-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+/* ---- 外部参照の画面 ---- */
+.dlg.dlg-xref {
+  width: min(680px, calc(100vw - 32px));
+}
+.xref-list {
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.xref-empty {
+  padding: 12px;
+  color: var(--muted);
+}
+.xref-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) auto auto;
+  gap: 2px 12px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.xref-row:last-child {
+  border-bottom: none;
+}
+.xref-row.sel {
+  background: rgb(47 111 184 / 0.35);
+}
+.xref-row:focus-visible {
+  outline: 2px solid #3f82cf;
+  outline-offset: -2px;
+}
+.xref-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xref-status.warn {
+  color: var(--danger);
+}
+.xref-info {
+  color: var(--muted);
+}
+.xref-path {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 12px;
+  word-break: break-all;
+}
+.xref-detail {
+  min-height: 1.4em;
+  word-break: break-all;
+}
+.xref-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ---- レイアウトのタブ（作図領域の左下） ---- */
+.layout-tabs {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  right: 6px;
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  pointer-events: none;
+}
+.layout-tab {
+  pointer-events: auto;
+  flex: none;
+  padding: 2px 12px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  opacity: 0.92;
+}
+.layout-tab.on {
+  color: #fff;
+  background: #2d5a87;
+  border-color: #3b6d9e;
+  opacity: 1;
+}
+.layout-tab.add {
+  padding: 2px 9px;
+}
+.dlg-error {
+  color: #e5534b;
+  min-height: 1em;
+  margin: 4px 0 0;
+}
+.dlg button.danger {
+  margin-right: auto;
+  color: #e5534b;
+}
+.prop-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+/* ---- 印刷スタイルの作成・編集の画面 ---- */
+.dlg.dlg-pst {
+  width: min(760px, calc(100vw - 32px));
+}
+.pst-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pst-head input {
+  flex: 1;
+  min-width: 0;
+}
+.pst-label {
+  min-width: 6em;
+}
+.pst-tools {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pst-only {
+  margin-left: auto;
+}
+.pst-list {
+  max-height: min(380px, 50vh);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.pst-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) 3.2em 5em minmax(0, 1fr) 3.6em;
+  gap: 6px;
+  align-items: center;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.pst-row:last-child {
+  border-bottom: none;
+}
+.pst-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+}
+.pst-row input:not([type='checkbox']):not([type='color']),
+.pst-row select {
+  min-width: 0;
+  width: 100%;
+}
+.pst-color {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+.pst-color select {
+  flex: 1;
+}
+.pst-color input[type='color'] {
+  width: 32px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: none;
+}
+.pst-center {
+  text-align: center;
+}
+.pst-aci {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pst-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+
+/* お知らせの画面 */
+.dlg-notice {
+  max-width: 480px;
+}

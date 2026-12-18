@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>originalCAD — Free 2D CAD in your browser (DXF, DWG, JWW, SXF)</title>
+    <meta
+      name="description"
+      content="Open, edit and convert DXF, DWG, JWW (Jw_cad) and SXF (SFC/P21) drawings in your browser, with no installation. Files never leave your computer. A Windows version is also available."
+    />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="alternate" hreflang="ja" href="./" />
+    <link rel="stylesheet" href="site.css" />
+    {{ADS_HEAD}}
+  </head>
+  <body>
+    <header class="top">
+      <div class="inner">
+        <a class="brand" href="en.html"><img src="icon.svg" alt="" />originalCAD</a>
+        <nav>
+          <a href="#features">Features</a>
+          <a href="#faq">FAQ</a>
+          <a href="./" lang="ja">日本語</a>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <div class="hero">
+        <h1>Free 2D CAD in your browser</h1>
+        <p class="lead">
+          Open, edit and convert DXF, DWG, JWW (Jw_cad) and SXF (SFC/P21) drawings without installing anything.
+          Use the same command aliases as AutoCAD.
+        </p>
+        <div class="buttons">
+          <a class="btn primary" href="app/?lang=en">Open in browser<small>No installation</small></a>
+          <a class="btn secondary" href="{{REPO}}/releases/latest">Download for Windows<small>ZIP {{VERSION}}, free</small></a>
+        </div>
+        <p class="note">Your drawings are never uploaded. Everything is processed on your own computer.</p>
+      </div>
+
+      <!--AD:top-->
+
+      <section id="features">
+        <h2>Features</h2>
+        <div class="cards">
+          <div class="card">
+            <h3>Four formats</h3>
+            <p>Open DXF, DWG, JWW and SXF (SFC/P21). Save as DXF, JWW, SFC or P21 (DWG files are converted to these formats).</p>
+          </div>
+          <div class="card">
+            <h3>Batch conversion</h3>
+            <p>Convert many drawings at once to DXF, JWW, SFC, P21 or PDF (whole folders in the Windows version).</p>
+          </div>
+          <div class="card">
+            <h3>AutoCAD-style commands</h3>
+            <p>Draw and edit with familiar aliases such as L, C, M, TR, EX, F, O, AR and H. Type HELP for the full list.</p>
+          </div>
+          <div class="card">
+            <h3>Dimensions, hatches and blocks</h3>
+            <p>Linear, baseline, continued, radius, diameter and angular dimensions, hatching, blocks, xrefs, layouts and viewports.</p>
+          </div>
+          <div class="card">
+            <h3>Print and PDF</h3>
+            <p>Print to scale or save as PDF. AutoCAD/IJCAD plot style tables (CTB and STB) are supported.</p>
+          </div>
+          <div class="card">
+            <h3>English and Japanese</h3>
+            <p>Switch the interface language with the Options button. Vertical Japanese text is also supported.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="formats">
+        <h2>Supported formats</h2>
+        <table>
+          <thead>
+            <tr><th>Format</th><th>Open</th><th>Save</th><th>Typical use</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>DXF</td><td class="ok">Yes</td><td class="ok">Yes</td><td>Exchange with AutoCAD, IJCAD and others</td></tr>
+            <tr><td>DWG</td><td class="ok">Yes</td><td>Converted to other formats</td><td>View and convert AutoCAD drawings</td></tr>
+            <tr><td>JWW (Jw_cad)</td><td class="ok">Yes</td><td class="ok">Yes</td><td>Exchange with Jw_cad, popular in Japan</td></tr>
+            <tr><td>SXF (SFC/P21)</td><td class="ok">Yes</td><td class="ok">Yes</td><td>Japanese public works electronic delivery</td></tr>
+            <tr><td>PDF</td><td>—</td><td class="ok">Yes</td><td>Share and print drawings</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="faq">
+        <h2>FAQ</h2>
+        <dl class="faq">
+          <dt>Is it really free?</dt>
+          <dd>
+            Yes. It is supported by ads. The browser version shows a small ad at the bottom right (never over your drawing).
+            A short thank-you notice appears at startup and every 30 minutes; you can close it right away.
+          </dd>
+          <dt>Are my drawings uploaded anywhere?</dt>
+          <dd>
+            No. Drawings are read and saved only in your browser (or on your PC with the Windows version).
+            See the <a href="privacy.html#en">privacy policy</a>.
+          </dd>
+          <dt>Will drawings look exactly as in AutoCAD or Jw_cad?</dt>
+          <dd>Most drawings display as expected, but text widths and some linetypes may differ slightly. Please check important drawings in the original software after converting.</dd>
+          <dt>Is the source code available?</dt>
+          <dd>Yes. originalCAD is open source under the GNU GPL version 3. See the <a href="{{REPO}}">source code</a>.</dd>
+          <dt>Found a bug?</dt>
+          <dd>Please report it on <a href="{{REPO}}/issues">GitHub Issues</a>.</dd>
+        </dl>
+      </section>
+
+      <!--AD:bottom-->
+    </main>
+    <footer>
+      <div class="inner">
+        <a href="privacy.html#en">Privacy policy</a>
+        <a href="{{REPO}}">Source code (GPL-3.0)</a>
+        <a href="THIRD-PARTY-NOTICES.txt">Third-party licenses</a>
+        <span>originalCAD {{VERSION}}</span>
+      </div>
+    </footer>
+  </body>
+</html>

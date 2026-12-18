@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>originalCAD — ブラウザで使える無料の 2D CAD（DXF・DWG・JWW・SXF）</title>
+    <meta
+      name="description"
+      content="インストール不要、ブラウザで DXF・DWG・JWW（Jw_cad）・SXF（SFC・P21）の図面を開いて編集・変換できる無料の 2D CAD。図面はサーバーに送らず、パソコンの中だけで処理します。Windows 版もあります。"
+    />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="alternate" hreflang="en" href="en.html" />
+    <link rel="stylesheet" href="site.css" />
+    {{ADS_HEAD}}
+  </head>
+  <body>
+    <header class="top">
+      <div class="inner">
+        <a class="brand" href="./"><img src="icon.svg" alt="" />originalCAD</a>
+        <nav>
+          <a href="#features">できること</a>
+          <a href="#faq">よくある質問</a>
+          <a href="en.html" lang="en">English</a>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <div class="hero">
+        <h1>ブラウザで使える、無料の 2D CAD</h1>
+        <p class="lead">
+          DXF・DWG・JWW（Jw_cad）・SXF（SFC・P21）の図面を、インストールせずに開いて、編集・変換できます。
+          AutoCAD と同じ短縮コマンドで操作できます。
+        </p>
+        <div class="buttons">
+          <a class="btn primary" href="app/">ブラウザで使う<small>インストール不要</small></a>
+          <a class="btn secondary" href="{{REPO}}/releases/latest">Windows 版をダウンロード<small>ZIP 版 {{VERSION}}・無料</small></a>
+        </div>
+        <p class="note">図面はサーバーに送りません。開いた図面は、お使いのパソコンの中だけで処理します。</p>
+      </div>
+
+      <!--AD:top-->
+
+      <section id="features">
+        <h2>できること</h2>
+        <div class="cards">
+          <div class="card">
+            <h3>4 つの形式を開いて編集</h3>
+            <p>DXF・DWG・JWW・SXF（SFC・P21）を開けます。保存は DXF・JWW・SFC・P21 で、DWG はこれらに変換して保存します。</p>
+          </div>
+          <div class="card">
+            <h3>まとめて変換</h3>
+            <p>たくさんの図面を、DXF・JWW・SFC・P21・PDF にまとめて変換できます（Windows 版はフォルダーごと）。</p>
+          </div>
+          <div class="card">
+            <h3>AutoCAD と同じ短縮コマンド</h3>
+            <p>L・C・M・TR・EX・F・O・AR・H など、なじみのある短縮名で作図・編集できます。HELP で一覧を見られます。</p>
+          </div>
+          <div class="card">
+            <h3>寸法・ハッチング・ブロック</h3>
+            <p>長さ・並列・直列・半径・直径・角度の寸法、ハッチング、ブロック、外部参照、レイアウトとビューポートに対応しています。</p>
+          </div>
+          <div class="card">
+            <h3>印刷と PDF</h3>
+            <p>用紙に合わせた印刷と PDF 保存ができます。AutoCAD・IJCAD の印刷スタイル表（CTB・STB）も使えます。</p>
+          </div>
+          <div class="card">
+            <h3>日本語と英語</h3>
+            <p>画面の表示を日本語と英語で切り替えられます（「オプション」ボタン）。縦書きの文字も表示できます。</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="formats">
+        <h2>対応している形式</h2>
+        <table>
+          <thead>
+            <tr><th>形式</th><th>開く</th><th>保存</th><th>おもな使い道</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>DXF</td><td class="ok">○</td><td class="ok">○</td><td>AutoCAD・IJCAD などとのやり取り</td></tr>
+            <tr><td>DWG</td><td class="ok">○</td><td>他の形式に変換して保存</td><td>AutoCAD の図面を見る・変換する</td></tr>
+            <tr><td>JWW（Jw_cad）</td><td class="ok">○</td><td class="ok">○</td><td>Jw_cad とのやり取り</td></tr>
+            <tr><td>SXF（SFC・P21）</td><td class="ok">○</td><td class="ok">○</td><td>公共工事の電子納品の図面</td></tr>
+            <tr><td>PDF</td><td>—</td><td class="ok">○</td><td>図面を配る・印刷する</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="choose">
+        <h2>ブラウザ版と Windows 版</h2>
+        <div class="cards">
+          <div class="card">
+            <h3>ブラウザ版</h3>
+            <p>
+              Edge・Chrome などで、このページの「ブラウザで使う」から始められます。図面はドロップするか「開く」で読み込み、
+              保存するとダウンロードされます。
+            </p>
+          </div>
+          <div class="card">
+            <h3>Windows 版（ZIP）</h3>
+            <p>
+              ZIP を展開して <code>originalCAD.exe</code> を起動するだけで使えます。インストールは不要です。
+              上書き保存や、フォルダーごとのまとめて変換ができます。Windows 10・11（64 ビット）用です。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="faq">
+        <h2>よくある質問</h2>
+        <dl class="faq">
+          <dt>本当に無料ですか？</dt>
+          <dd>
+            はい、無料です。広告で運営しています。ブラウザ版では画面の右下に小さな広告を出します（図面の上には出しません）。
+            起動したときと 30 分ごとに、応援のお願いのお知らせを出します。閉じるボタンですぐ消せます。
+          </dd>
+          <dt>図面がどこかに送られることはありますか？</dt>
+          <dd>
+            ありません。図面はお使いのブラウザ（Windows 版はパソコン）の中だけで読み込み・保存します。
+            くわしくは<a href="privacy.html">プライバシーポリシー</a>をご覧ください。
+          </dd>
+          <dt>AutoCAD や Jw_cad で作った図面と、まったく同じに表示されますか？</dt>
+          <dd>
+            多くの図面はそのまま表示できますが、文字の幅や一部の線種などが少し違って見えることがあります。
+            大切な図面は、変換したあとに元のソフトでも確かめてください。
+          </dd>
+          <dt>ソースコードは見られますか？</dt>
+          <dd>
+            はい。originalCAD は GNU GPL 第 3 版のオープンソースです。<a href="{{REPO}}">ソースコードの公開場所</a>から見られます。
+          </dd>
+          <dt>不具合を見つけたときは？</dt>
+          <dd><a href="{{REPO}}/issues">GitHub の Issues</a> でお知らせください。</dd>
+        </dl>
+      </section>
+
+      <!--AD:bottom-->
+    </main>
+    <footer>
+      <div class="inner">
+        <a href="privacy.html">プライバシーポリシー・運営者</a>
+        <a href="{{REPO}}">ソースコード（GPL-3.0）</a>
+        <a href="THIRD-PARTY-NOTICES.txt">使っている部品のライセンス</a>
+        <span>originalCAD {{VERSION}}</span>
+      </div>
+    </footer>
+  </body>
+</html>

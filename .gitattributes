@@ -1,0 +1,9 @@
+# 改行は LF でそろえる（Windows でも Linux の自動公開でも同じ中身にする）
+* text=auto eol=lf
+# 図面・部品はそのまま（改行を変えない）
+*.dwg binary
+*.dxf -text
+*.wasm binary
+*.png binary
+*.ico binary
+*.icns binary

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+# 作ったもの（配布物・公開用サイト）
+release/
+site-dist/
+# 手元だけのメモと設定（パソコンの場所などが入っているため公開しない）
+引継ぎ.md
+.claude/
+src-tauri/gen/
