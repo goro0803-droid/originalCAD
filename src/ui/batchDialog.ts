@@ -1,6 +1,6 @@
 /**
  * まとめて変換の画面。
- * 図面（DXF・DWG・JWW・SFC・P21）をいくつも選び、DXF・JWW・SFC・P21・PDF に一度に変換する。
+ * 図面（DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z）をいくつも選び、DXF・JWW・JWS・SFC・P21・SFZ・P2Z・PDF に一度に変換する。
  * アプリ版では元の図面と同じフォルダー（または選んだフォルダー）に保存し、Web 版ではダウンロードする。
  * 元の図面は、どの設定でも上書きしない。
  */
@@ -15,7 +15,7 @@ import { el, fmtNum, radio } from './dom.ts';
 import { downloadBytes, isDesktop, readFileIfExists } from './files.ts';
 import { $t } from '../i18n/index.ts';
 
-const CAD_EXTS = ['dxf', 'dwg', 'jww', 'sfc', 'p21'];
+const CAD_EXTS = ['dxf', 'dwg', 'jww', 'jws', 'jwc', 'sfc', 'p21', 'sfz', 'p2z'];
 
 type Status = 'wait' | 'run' | 'ok' | 'ng' | 'skip';
 
@@ -86,7 +86,7 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
 
   // ---- 変換する図面
   const listSet = el('fieldset');
-  listSet.appendChild(el('legend', undefined, $t`変換する図面（DXF・DWG・JWW・SFC・P21）`));
+  listSet.appendChild(el('legend', undefined, $t`変換する図面（DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z）`));
   const listTools = el('div', 'dlg-row');
   const addFilesBtn = el('button', 'small', $t`ファイルを追加…`);
   addFilesBtn.type = 'button';
@@ -232,7 +232,7 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
   };
 
   const updateControls = (): void => {
-    jwwRow.hidden = !(['jww', 'sfc', 'p21'] as BatchTarget[]).some((id) => fmtBoxes.get(id)!.checked);
+    jwwRow.hidden = !(['jww', 'sfc', 'p21', 'sfz', 'p2z'] as BatchTarget[]).some((id) => fmtBoxes.get(id)!.checked);
     const pdfOn = fmtBoxes.get('pdf')!.checked;
     pdfRow.hidden = !pdfOn;
     ctbRow.hidden = !pdfOn;
@@ -256,7 +256,7 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
       known.add(p.toLowerCase());
       items.push({ name: p.split(/[\\/]/).pop() ?? p, path: p, file: null, status: 'wait', message: '' });
     }
-    if (skipped) note.textContent = $t`DXF・DWG・JWW・SFC・P21 以外のファイル ${skipped} 件は追加しませんでした`;
+    if (skipped) note.textContent = $t`DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z 以外のファイル ${skipped} 件は追加しませんでした`;
     renderList();
   };
 
@@ -278,7 +278,7 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
     const dir = await d.pickDirectory($t`図面のあるフォルダーを選ぶ`);
     if (!dir) return;
     const files = await d.listCadFiles(dir);
-    if (!files.length) note.textContent = $t`${dir} には DXF・DWG・JWW・SFC・P21 の図面がありません`;
+    if (!files.length) note.textContent = $t`${dir} には DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z の図面がありません`;
     addPaths(files);
   });
   clearBtn.addEventListener('click', () => {

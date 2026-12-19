@@ -38,6 +38,11 @@ export function makeNotices(root: string, rust = true): string {
       ? ['', `■ Windows アプリ版（Rust）の部品 ${rs.length} 個`, ...rs.map((p) => `  ${p.name} ${p.version}  ${p.license}`)]
       : []),
     '',
+    '■ 参考にした資料（部品としては組み込んでいません）',
+    '  ezjww（MIT License, Copyright (c) 2026 k-tanaka）https://github.com/monozukuri-ai/ezjww',
+    '    Jw_cad の DOS 版の図面（JWC）のファイルの作りを、この資料とソースコードを読んで調べました。',
+    '    読み込みの処理は originalCAD で独自に書いたもので、ezjww のコードは含みません。',
+    '',
     '',
     '各部品のライセンスの文書',
     '========================',

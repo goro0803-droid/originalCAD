@@ -6,13 +6,13 @@ ZIP を展開して、フォルダーの中の originalCAD.exe をダブルク�
 （ZIP を開いたまま中の exe を起動せず、展開してから使ってください）
 
 ■ できること
-・DXF・DWG・JWW（Jw_cad）・SXF（SFC・P21）の図面を開いて編集
-・DXF・JWW・SFC・P21 で保存（DWG は DXF・JWW・SFC・P21 に変換して保存）
+・DXF・DWG・JWW（Jw_cad）・JWS（Jw_cad の図形）・JWC（Jw_cad の DOS 版。読み込みのみ）・SXF（SFC・P21・SFZ・P2Z）の図面を開いて編集
+・DXF・JWW・JWS・SFC・P21・SFZ・P2Z で保存（DWG はこれらに変換して保存）
 ・印刷（「印刷」ボタンか Ctrl+P）と PDF での保存（「PDF」ボタン。日本語の文字も入ります）
   印刷するときは、Windows の印刷画面の「その他の設定」で、用紙サイズを図面の用紙（A3 など）に合わせてください
   AutoCAD・IJCAD の印刷スタイル表（CTB・STB）と、図形ごとの線の太さも使えます
   印刷スタイル表は、印刷画面の「新規作成…」「編集…」でその場で作る・直すこともできます（.ctb・.stb に書き出し可）
-・複数の図面を DXF・JWW・SFC・P21・PDF にまとめて変換（「まとめて変換」ボタン）
+・複数の図面を DXF・JWW・JWS・SFC・P21・SFZ・P2Z・PDF にまとめて変換（「まとめて変換」ボタン）
 ・図面のファイルは、画面にドロップしても開けます
 ・ハッチング（H。囲まれた所の内側をクリック）
 ・寸法記入（長さ DLI・平行 DAL・直列 DCO・半径 DRA・直径 DDI・角度 DAN、設定は D）

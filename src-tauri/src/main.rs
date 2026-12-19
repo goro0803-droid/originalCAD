@@ -53,7 +53,7 @@ fn path_exists(path: String) -> bool {
     std::path::Path::new(&path).exists()
 }
 
-/// フォルダーの中の図面（DXF・DWG・JWW・SFC・P21）の一覧（サブフォルダーは見ない。名前順）
+/// フォルダーの中の図面（DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z）の一覧（サブフォルダーは見ない。名前順）
 #[tauri::command]
 fn list_cad_files(dir: String) -> Result<Vec<String>, String> {
     let entries = std::fs::read_dir(&dir).map_err(|e| format!("{dir} を開けませんでした: {e}"))?;
@@ -64,7 +64,7 @@ fn list_cad_files(dir: String) -> Result<Vec<String>, String> {
         .filter(|p| {
             p.extension()
                 .and_then(|x| x.to_str())
-                .map(|x| matches!(x.to_ascii_lowercase().as_str(), "dxf" | "dwg" | "jww" | "sfc" | "p21"))
+                .map(|x| matches!(x.to_ascii_lowercase().as_str(), "dxf" | "dwg" | "jww" | "jws" | "jwc" | "sfc" | "p21" | "sfz" | "p2z"))
                 .unwrap_or(false)
         })
         .map(|p| p.to_string_lossy().into_owned())

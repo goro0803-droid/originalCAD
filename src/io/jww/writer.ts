@@ -42,6 +42,8 @@ import { defaultJwwHeader } from './defaults.ts';
 import {
   JWW_WRITE_VERSION,
   serializeJww,
+  serializeJws,
+  jwsBBox,
   type JwwBase,
   type JwwBlockDef,
   type JwwEntity,
@@ -61,6 +63,8 @@ export interface JwwWriteOptions {
   center?: boolean;
   /** ブロック定義の作成日時（UNIX 時刻の秒。テスト用） */
   time?: number;
+  /** Jw_cad の図形ファイル（JWS）として書く */
+  jws?: boolean;
 }
 
 export interface JwwLayout {
@@ -136,6 +140,7 @@ interface Ctx {
 
 class JwwBuilder {
   private doc: CadDocument;
+  private opts: JwwWriteOptions;
   private h: JwwHeader;
   private src: JwwHeader | undefined;
   private layout: JwwLayout;
@@ -156,6 +161,7 @@ class JwwBuilder {
 
   constructor(doc: CadDocument, opts: JwwWriteOptions) {
     this.doc = doc;
+    this.opts = opts;
     this.src = sourceHeader(doc);
     const suggested = suggestJwwLayout(doc, opts.paperSize);
     this.layout = {
@@ -198,6 +204,37 @@ class JwwBuilder {
     }
   }
 
+  /**
+   * JWS（図形ファイル）として書く。基準点は、JWS から開いた図面ならその基準点、
+   * JWW から開いた図面なら図形の範囲の中心、それ以外は原点（中心を原点に移したときは図形の中心）
+   */
+  private serializeAsJws(): { bytes: Uint8Array; wideStrings: number } {
+    const src = this.doc.sourceExtras.jwsBase as { x: number; y: number } | undefined;
+    let base: { x: number; y: number };
+    if (src && this.layout.fromJww) base = src;
+    else if (!this.layout.fromJww) {
+      // 中心を原点に移したときは原点＝図形の中心。移さないときは図面の原点のまま
+      base = { x: 0, y: 0 };
+      if (this.layout.center) this.warnings.push($t`図形の中心を基準点にしました`);
+    } else {
+      // JWW から開いた図面（座標はそのまま）は、図形の範囲の中心を基準点にする
+      const b = jwsBBox(this.entities, this.blocks);
+      base = { x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2 };
+      this.warnings.push($t`図形の中心を基準点にしました`);
+    }
+    return serializeJws({
+      info: {
+        version: this.h.version,
+        baseX: base.x,
+        baseY: base.y,
+        scales: this.h.groups.map((g) => g.scale),
+        bbox: jwsBBox(this.entities, this.blocks, base),
+      },
+      entities: this.entities,
+      blocks: this.blocks,
+    });
+  }
+
   build(): JwwWriteResult {
     const { doc, warnings } = this;
     let ox = 0;
@@ -207,7 +244,7 @@ class JwwBuilder {
       if (boxValid(b)) {
         ox = (b.minX + b.maxX) / 2;
         oy = (b.minY + b.maxY) / 2;
-        if (Math.abs(ox) > 1e-9 || Math.abs(oy) > 1e-9) {
+        if (!this.opts.jws && (Math.abs(ox) > 1e-9 || Math.abs(oy) > 1e-9)) {
           warnings.push($t`図面を用紙の中央に移動しました（実寸で X ${fmt(-ox)}、Y ${fmt(-oy)} mm）`);
         }
       }
@@ -227,7 +264,9 @@ class JwwBuilder {
     if (this.skippedHatch) warnings.push($t`模様が細かすぎるハッチング ${this.skippedHatch} 個は書き出していません`);
     if (this.widePolylines) warnings.push($t`線幅のあるポリライン ${this.widePolylines} 個は、太さが見えるようにソリッド（塗りつぶし）で書き出しました`);
 
-    const { bytes, wideStrings } = serializeJww({ header: this.h, entities: this.entities, blocks: this.blocks, images: [] });
+    const { bytes, wideStrings } = this.opts.jws
+      ? this.serializeAsJws()
+      : serializeJww({ header: this.h, entities: this.entities, blocks: this.blocks, images: [] });
     if (wideStrings) warnings.push($t`Shift_JIS で表せない文字を含む文字列 ${wideStrings} 個は、UTF-16 で書き出しました`);
     return { bytes, warnings, layout: this.layout };
   }

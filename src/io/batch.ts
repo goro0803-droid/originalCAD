@@ -1,6 +1,6 @@
 /**
  * まとめて変換の中心部分（画面とは切り離して、テストできるようにしている）。
- * 1 つの図面（DXF・DWG・JWW・SFC・P21）を読み、選んだ形式（DXF・JWW・SFC・P21・PDF）のファイルにする。
+ * 1 つの図面（DXF・DWG・JWW・JWS・SFC・P21・SFZ・P2Z）を読み、選んだ形式（DXF・JWW・JWS・SFC・P21・SFZ・P2Z・PDF）のファイルにする。
  */
 import { estimateWidth, type Measure } from '../core/textlayout.ts';
 import { writePdf } from '../plot/pdf.ts';
@@ -11,16 +11,19 @@ import { writeDxfR12 } from './dxf/writer.ts';
 import { openCadFile } from './formats.ts';
 import { resolveXrefs, type ReadBytes } from './xref.ts';
 import { writeJww } from './jww/writer.ts';
-import { writeSxf } from './sxf/index.ts';
+import { writeSxf, writeSxfZip } from './sxf/index.ts';
 import { $t } from '../i18n/index.ts';
 
-export type BatchTarget = 'dxf' | 'jww' | 'sfc' | 'p21' | 'pdf';
+export type BatchTarget = 'dxf' | 'jww' | 'jws' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'pdf';
 
 export const BATCH_TARGETS: { id: BatchTarget; label: string; ext: string }[] = [
   { id: 'dxf', label: $t`DXF R12（Shift_JIS）`, ext: 'dxf' },
   { id: 'jww', label: $t`JWW（Jw_cad）`, ext: 'jww' },
+  { id: 'jws', label: $t`JWS（Jw_cad の図形）`, ext: 'jws' },
   { id: 'sfc', label: $t`SFC（SXF）`, ext: 'sfc' },
   { id: 'p21', label: $t`P21（SXF）`, ext: 'p21' },
+  { id: 'sfz', label: $t`SFZ（SXF・圧縮）`, ext: 'sfz' },
+  { id: 'p2z', label: $t`P2Z（SXF・圧縮）`, ext: 'p2z' },
   { id: 'pdf', label: 'PDF', ext: 'pdf' },
 ];
 
@@ -76,6 +79,17 @@ export async function convertDrawing(
       case 'jww': {
         const r = writeJww(doc, { paperSize: opts.jwwPaper });
         out.push({ target: 'jww', ext: 'jww', bytes: r.bytes, warnings: [...xrefWarn, ...r.warnings] });
+        break;
+      }
+      case 'jws': {
+        const r = writeJww(doc, { paperSize: opts.jwwPaper, jws: true });
+        out.push({ target: 'jws', ext: 'jws', bytes: r.bytes, warnings: [...xrefWarn, ...r.warnings] });
+        break;
+      }
+      case 'sfz':
+      case 'p2z': {
+        const r = await writeSxfZip(doc, target.id, { paperSize: opts.jwwPaper });
+        out.push({ target: target.id, ext: target.ext, bytes: r.bytes, warnings: [...xrefWarn, ...r.warnings] });
         break;
       }
       case 'sfc':

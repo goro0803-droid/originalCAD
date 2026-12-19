@@ -350,10 +350,10 @@ describe('SXF の書き出し', () => {
     });
   }
 
-  it('保存形式の一覧に SFC・P21 がある', () => {
+  it('保存形式の一覧に SFC・P21 がある', async () => {
     expect(SAVE_FORMATS.map((f) => f.id)).toEqual(expect.arrayContaining(['sfc', 'p21']));
     const sfcFmt = SAVE_FORMATS.find((f) => f.id === 'sfc')!;
-    const r = sfcFmt.write(sampleDoc(), { sxf: { scale: 100, paperSize: 2, center: false } });
+    const r = await sfcFmt.write(sampleDoc(), { sxf: { scale: 100, paperSize: 2, center: false } });
     const d = parseSfc(new TextDecoder('shift_jis').decode(r.bytes)).drawing;
     expect(d.sheet).toMatchObject({ type: 2 });
     expect(d.items.find((i) => i.k === 'sfig_locate')).toMatchObject({ x: 0, y: 0, rx: 0.01 });

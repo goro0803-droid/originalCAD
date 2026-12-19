@@ -6,12 +6,13 @@ import type { CadDocument } from '../core/document.ts';
 import { bindAllForSave, xrefBlocks, xrefInfoOf } from '../core/xref.ts';
 import { readDxf, type ImportReport } from './dxf/reader.ts';
 import { dxfR12LayoutNotes, writeDxfR12 } from './dxf/writer.ts';
-import { readJww } from './jww/reader.ts';
+import { readJwc, readJws, readJww } from './jww/reader.ts';
 import { writeJww, type JwwWriteOptions } from './jww/writer.ts';
-import { readP21, readSfc, writeSxf, type SxfWriteOptions } from './sxf/index.ts';
+import { readP21, readSfc, readSxfZip, writeSxf, writeSxfZip, type SxfWriteOptions } from './sxf/index.ts';
+import { isZip } from './zip.ts';
 import { $t } from '../i18n/index.ts';
 
-export type FormatId = 'dxf' | 'dwg' | 'jww' | 'jwc' | 'sfc' | 'p21' | 'unknown';
+export type FormatId = 'dxf' | 'dwg' | 'jww' | 'jws' | 'jwc' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'unknown';
 
 export interface FormatInfo {
   label: string;
@@ -23,13 +24,16 @@ export const FORMATS: Record<Exclude<FormatId, 'unknown'>, FormatInfo> = {
   dxf: { label: 'DXF', canRead: true, canWrite: true },
   dwg: { label: $t`DWG（AutoCAD）`, canRead: true, canWrite: false },
   jww: { label: $t`JWW（Jw_cad）`, canRead: true, canWrite: true },
-  jwc: { label: $t`JWC（Jw_cad 旧形式）`, canRead: false, canWrite: false },
+  jws: { label: $t`JWS（Jw_cad の図形）`, canRead: true, canWrite: true },
+  jwc: { label: $t`JWC（Jw_cad の DOS 版）`, canRead: true, canWrite: false },
   sfc: { label: $t`SFC（SXF）`, canRead: true, canWrite: true },
   p21: { label: $t`P21（SXF）`, canRead: true, canWrite: true },
+  sfz: { label: $t`SFZ（SXF・圧縮）`, canRead: true, canWrite: true },
+  p2z: { label: $t`P2Z（SXF・圧縮）`, canRead: true, canWrite: true },
 };
 
 /** 「開く」ダイアログで選べる拡張子 */
-export const OPEN_ACCEPT = '.dxf,.dwg,.jww,.jwc,.sfc,.p21';
+export const OPEN_ACCEPT = '.dxf,.dwg,.jww,.jws,.jwc,.sfc,.p21,.sfz,.p2z';
 
 export function extOf(name: string): string {
   const m = /\.([^.\\/]+)$/.exec(name);
@@ -41,6 +45,13 @@ export function detectFormat(name: string, bytes: Uint8Array): FormatId {
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 64));
   if (/^AC10\d\d/.test(head)) return 'dwg';
   if (head.startsWith('JwwData.')) return 'jww';
+  if (head.startsWith('JwsData.')) return 'jws';
+  if (head.startsWith('jw_cad(c)data')) return 'jwc';
+  if (isZip(bytes)) {
+    // SFZ・P2Z は ZIP。どちらかは拡張子で決める（中身は開くときに確かめる）
+    const e = extOf(name);
+    return e === 'p2z' ? 'p2z' : e === 'sfz' ? 'sfz' : 'unknown';
+  }
   if (head.startsWith('ISO-10303-21')) {
     // SFC と P21 は、どちらも STEP のヘッダで始まる。SFC は「feature_mode」と /*SXF … SXF*/ で見分ける
     const more = new TextDecoder('latin1').decode(bytes.subarray(0, 8192));
@@ -69,8 +80,13 @@ export async function openCadFile(name: string, bytes: Uint8Array): Promise<Open
     }
     case 'jww':
       return readJww(bytes, name);
+    case 'jws':
+      return readJws(bytes, name);
+    case 'sfz':
+    case 'p2z':
+      return readSxfZip(bytes, name, fmt);
     case 'jwc':
-      throw new Error($t`Jw_cad の旧形式（JWC）には対応していません。Jw_cad で JWW 形式に保存し直してから開いてください。`);
+      return readJwc(bytes, name);
     case 'sfc':
       return readSfc(bytes, name);
     case 'p21':
@@ -96,10 +112,10 @@ export interface SaveResult {
 }
 
 export interface SaveFormat {
-  id: 'dxf-r12-sjis' | 'jww' | 'sfc' | 'p21';
+  id: 'dxf-r12-sjis' | 'jww' | 'jws' | 'sfc' | 'p21' | 'sfz' | 'p2z';
   label: string;
   ext: string;
-  write: (doc: CadDocument, opts?: SaveOptions) => SaveResult;
+  write: (doc: CadDocument, opts?: SaveOptions) => SaveResult | Promise<SaveResult>;
 }
 
 export const SAVE_FORMATS: SaveFormat[] = [
@@ -133,6 +149,17 @@ export const SAVE_FORMATS: SaveFormat[] = [
     },
   },
   {
+    id: 'jws',
+    label: $t`JWS（Jw_cad の図形ファイル）`,
+    ext: 'jws',
+    write: (doc, opts) => {
+      const r = writeJww(doc, { ...opts?.jww, jws: true });
+      const xs = xrefBlocks(doc);
+      if (xs.length) r.warnings.push($t`外部参照 ${xs.length} 個の中身を図形に入れて保存しました`);
+      return { bytes: r.bytes, warnings: r.warnings };
+    },
+  },
+  {
     id: 'sfc',
     label: $t`SFC（SXF Ver.3.1 レベル2・Shift_JIS）`,
     ext: 'sfc',
@@ -144,7 +171,27 @@ export const SAVE_FORMATS: SaveFormat[] = [
     ext: 'p21',
     write: (doc, opts) => sxfSave(doc, 'p21', opts),
   },
+  {
+    id: 'sfz',
+    label: $t`SFZ（SFC を ZIP で圧縮）`,
+    ext: 'sfz',
+    write: (doc, opts) => sxfZipSave(doc, 'sfz', opts),
+  },
+  {
+    id: 'p2z',
+    label: $t`P2Z（P21 を ZIP で圧縮）`,
+    ext: 'p2z',
+    write: (doc, opts) => sxfZipSave(doc, 'p2z', opts),
+  },
 ];
+
+async function sxfZipSave(doc: CadDocument, kind: 'sfz' | 'p2z', opts?: SaveOptions): Promise<SaveResult> {
+  const r = await writeSxfZip(doc, kind, opts?.sxf);
+  const xs = xrefBlocks(doc);
+  const missing = xs.filter((b) => xrefInfoOf(b).status !== 'loaded').length;
+  if (xs.length) r.warnings.push($t`外部参照 ${xs.length} 個の中身を図面に入れて保存しました${missing ? $t`（読み込めていない ${missing} 個は入っていません）` : ''}`);
+  return { bytes: r.bytes, warnings: r.warnings };
+}
 
 function sxfSave(doc: CadDocument, kind: 'sfc' | 'p21', opts?: SaveOptions): SaveResult {
   const r = writeSxf(doc, kind, opts?.sxf);

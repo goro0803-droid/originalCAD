@@ -26,8 +26,12 @@ import {
   sxfLineTypeName,
   textCells,
 } from './common.ts';
+import { defaultJwwHeader } from './defaults.ts';
+import { parseJwc } from './jwc.ts';
 import {
+  parseJws,
   parseJww,
+  type JwsFile,
   type JwwBase,
   type JwwEntity,
   type JwwFile,
@@ -38,6 +42,51 @@ import {
   type JwwTen,
 } from './format.ts';
 import { $t } from '../../i18n/index.ts';
+
+/**
+ * Jw_cad の図形ファイル（JWS）を開く。JWS には用紙・レイヤ名などの設定がないので、
+ * 既定の設定にレイヤグループの縮尺だけを入れて、JWW と同じように変換する。
+ * 基準点は doc.sourceExtras.jwsBase（図寸 mm）に残し、JWS で保存し直すときに使う
+ */
+export function readJws(bytes: Uint8Array, fileName: string): { doc: CadDocument; report: ImportReport } {
+  let f: JwsFile;
+  try {
+    f = parseJws(bytes);
+  } catch (e) {
+    throw new Error($t`JWS を読めませんでした（${(e as Error).message}）`);
+  }
+  const header = defaultJwwHeader();
+  header.version = f.info.version;
+  header.groups.forEach((g, i) => {
+    const s = f.info.scales[i];
+    g.scale = Number.isFinite(s) && s > 0 ? s : 1;
+  });
+  // 図形が一番多いレイヤグループを書込みグループにする（JWW で保存し直すときの縮尺になる）
+  const per = new Array<number>(16).fill(0);
+  for (const e of f.entities) per[e.base.gLayer & 15]++;
+  header.writeGroup = per.indexOf(Math.max(...per));
+  const r = convertJww({ header, entities: f.entities, blocks: f.blocks, images: [], warnings: f.warnings }, fileName);
+  const v = f.info.version;
+  r.report.format = $t`JWS（Jw_cad の図形）`;
+  r.report.version = $t`版 ${v}（Jw_cad Ver.${(v / 100).toFixed(2)} の形式）`;
+  r.doc.sourceExtras.jwsBase = { x: f.info.baseX, y: f.info.baseY };
+  return r;
+}
+
+/** Jw_cad の DOS 版の図面（JWC）を開く。JWW と同じ形にしてから変換する */
+export function readJwc(bytes: Uint8Array, fileName: string): { doc: CadDocument; report: ImportReport } {
+  let f: JwwFile;
+  try {
+    f = parseJwc(bytes);
+  } catch (e) {
+    throw new Error($t`JWC を読めませんでした（${(e as Error).message}）`);
+  }
+  const r = convertJww(f, fileName);
+  r.report.format = $t`JWC（Jw_cad の DOS 版）`;
+  r.report.version = $t`DOS 版の形式`;
+  r.report.warnings.push($t`JWC は、保存すると JWW など別の形式になります（JWC での保存には対応していません）`);
+  return r;
+}
 
 export function readJww(bytes: Uint8Array, fileName: string): { doc: CadDocument; report: ImportReport } {
   let file: JwwFile;

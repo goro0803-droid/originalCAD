@@ -767,6 +767,183 @@ export function parseJww(bytes: Uint8Array): JwwFile {
   return { header, entities, blocks, images, warnings };
 }
 
+// ---------------------------------------------------------------- JWS（Jw_cad の図形ファイル）
+
+/** 図形ファイルの先頭の目印。後ろを「.」で埋めて 200 バイトにしてある */
+export const JWS_MAGIC = 'JwsData.';
+const JWS_TEXT_LEN = 200;
+
+/** 図形ファイルの前置き（版の後ろに double が 31 個並ぶ） */
+export interface JwsInfo {
+  version: number;
+  /** 図形の基準点（図寸 mm）。付属の図形の多くは 0,0 */
+  baseX: number;
+  baseY: number;
+  /** レイヤグループ 0〜F の縮尺の分母 */
+  scales: number[];
+  /** 図形の範囲（図寸 mm）: 左・下・右・上 */
+  bbox: [number, number, number, number];
+}
+
+/** 前置きのうち、どの図形ファイルでも同じ値の部分（整数 1〜6 と、実数 1〜6） */
+const JWS_FIXED_INTS = [1, 2, 3, 4, 5, 6];
+const JWS_FIXED_DOUBLES = [1, 2, 3, 4, 5, 6];
+
+export function isJws(bytes: Uint8Array): boolean {
+  return bytes.length >= JWS_TEXT_LEN + 4 && new TextDecoder('latin1').decode(bytes.subarray(0, 8)) === JWS_MAGIC;
+}
+
+export interface JwsFile {
+  info: JwsInfo;
+  entities: JwwEntity[];
+  blocks: JwwBlockDef[];
+  warnings: string[];
+}
+
+export function parseJws(bytes: Uint8Array): JwsFile {
+  if (!isJws(bytes)) throw new ArchiveError($t`JWS ファイルではありません（先頭に JwsData. がありません）`);
+  const ar = new ArReader(bytes.subarray(JWS_TEXT_LEN));
+  const io = new ReadIo(ar);
+  const version = ar.u32();
+  if (version < JWW_MIN_VERSION) throw new ArchiveError($t`古い版の JWS（版 ${version}）には対応していません`);
+  io.version = version;
+  const baseX = ar.f64();
+  const baseY = ar.f64();
+  const scales: number[] = [];
+  for (let i = 0; i < 16; i++) scales.push(ar.f64());
+  ar.raw(JWS_FIXED_INTS.length * 4 + JWS_FIXED_DOUBLES.length * 8);
+  const bbox: [number, number, number, number] = [ar.f64(), ar.f64(), ar.f64(), ar.f64()];
+  const warnings: string[] = [];
+  const entities = serializeList(io);
+  let blocks: JwwBlockDef[] = [];
+  if (ar.remaining > 0) {
+    try {
+      blocks = serializeBlockDefs(io);
+    } catch (e) {
+      warnings.push($t`ブロック定義の一部を読めませんでした（${(e as Error).message}）`);
+    }
+  }
+  return { info: { version, baseX, baseY, scales, bbox }, entities, blocks, warnings };
+}
+
+/** JWS のバイト列を作る（版は info.version） */
+export function serializeJws(file: Omit<JwsFile, 'warnings'>): { bytes: Uint8Array; wideStrings: number } {
+  const { info } = file;
+  const ar = new ArWriter(info.version);
+  for (let i = 0; i < JWS_TEXT_LEN; i++) ar.u8(i < JWS_MAGIC.length ? JWS_MAGIC.charCodeAt(i) : 0x2e);
+  const io = new WriteIo(ar, info.version);
+  ar.u32(info.version);
+  ar.f64(info.baseX);
+  ar.f64(info.baseY);
+  for (let i = 0; i < 16; i++) ar.f64(info.scales[i] ?? 1);
+  for (const v of JWS_FIXED_INTS) ar.i32(v);
+  for (const v of JWS_FIXED_DOUBLES) ar.f64(v);
+  for (const v of info.bbox) ar.f64(v);
+  serializeList(io, file.entities);
+  serializeBlockDefs(io, file.blocks);
+  return { bytes: ar.bytes(), wideStrings: ar.wideStrings };
+}
+
+/**
+ * 図形の範囲（図寸 mm）: 左・下・右・上。ブロックは定義の中身の範囲を、位置・倍率・回転に合わせて広げる。
+ * 基準点も範囲に含める（Jw_cad と同じ）
+ */
+export function jwsBBox(entities: JwwEntity[], blocks: JwwBlockDef[], base?: { x: number; y: number }): [number, number, number, number] {
+  const defs = new Map(blocks.map((d) => [d.number, d]));
+  const memo = new Map<number, number[] | null>();
+  const boxOf = (list: JwwEntity[], depth: number): number[] | null => {
+    let b: number[] | null = null;
+    const add = (x: number, y: number): void => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      if (!b) b = [x, y, x, y];
+      else {
+        b[0] = Math.min(b[0], x);
+        b[1] = Math.min(b[1], y);
+        b[2] = Math.max(b[2], x);
+        b[3] = Math.max(b[3], y);
+      }
+    };
+    const text = (m: JwwMoji): void => {
+      const a = (m.angle * Math.PI) / 180;
+      const ux = -Math.sin(a) * m.sizeY;
+      const uy = Math.cos(a) * m.sizeY;
+      add(m.x1, m.y1);
+      add(m.x2, m.y2);
+      add(m.x1 + ux, m.y1 + uy);
+      add(m.x2 + ux, m.y2 + uy);
+    };
+    for (const e of list) {
+      switch (e.kind) {
+        case 'sen':
+          add(e.x1, e.y1);
+          add(e.x2, e.y2);
+          break;
+        case 'enko': {
+          const r = Math.max(e.r, e.r * e.flatness);
+          add(e.cx - r, e.cy - r);
+          add(e.cx + r, e.cy + r);
+          break;
+        }
+        case 'ten':
+          add(e.x, e.y);
+          break;
+        case 'moji':
+          text(e);
+          break;
+        case 'sunpou':
+          add(e.sen.x1, e.sen.y1);
+          add(e.sen.x2, e.sen.y2);
+          text(e.moji);
+          for (const s of [e.senHo1, e.senHo2]) if (s) (add(s.x1, s.y1), add(s.x2, s.y2));
+          break;
+        case 'solid':
+          if (e.base.penStyle >= 101) {
+            const r = Math.abs(e.x4) * Math.max(1, Math.abs(e.y4) || 1);
+            add(e.x1 - r, e.y1 - r);
+            add(e.x1 + r, e.y1 + r);
+          } else {
+            add(e.x1, e.y1);
+            add(e.x2, e.y2);
+            add(e.x3, e.y3);
+            add(e.x4, e.y4);
+          }
+          break;
+        case 'block': {
+          const d = defs.get(e.number);
+          let inner: number[] | null = null;
+          if (d && depth < 16) {
+            if (!memo.has(d.number)) memo.set(d.number, boxOf(d.entities, depth + 1));
+            inner = memo.get(d.number) ?? null;
+          }
+          if (!inner) {
+            add(e.x, e.y);
+            break;
+          }
+          const c = Math.cos(e.rotation);
+          const s = Math.sin(e.rotation);
+          for (const [px, py] of [
+            [inner[0], inner[1]],
+            [inner[2], inner[1]],
+            [inner[2], inner[3]],
+            [inner[0], inner[3]],
+          ]) {
+            const x = px * e.scaleX;
+            const y = py * e.scaleY;
+            add(e.x + x * c - y * s, e.y + x * s + y * c);
+          }
+          break;
+        }
+      }
+    }
+    return b;
+  };
+  // Jw_cad の図形の範囲は、基準点も含む（基準点を渡さないときは図形だけの範囲。図形もなければ 0）
+  const p = base ?? { x: 0, y: 0 };
+  const b = (boxOf(entities, 0) as number[] | null) ?? [p.x, p.y, p.x, p.y];
+  if (!base) return [b[0], b[1], b[2], b[3]];
+  return [Math.min(b[0], p.x), Math.min(b[1], p.y), Math.max(b[2], p.x), Math.max(b[3], p.y)];
+}
+
 /** JWW のバイト列を作る（版は header.version。画像は版 700 以上のときだけ書く） */
 export function serializeJww(file: Omit<JwwFile, 'warnings'>): { bytes: Uint8Array; wideStrings: number } {
   const ver = file.header.version;

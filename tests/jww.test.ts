@@ -469,7 +469,7 @@ describe('JWW 書き出し', () => {
   it('保存形式の一覧から JWW を選べ、開く窓口で JWW を開ける', async () => {
     const fmt = SAVE_FORMATS.find((f) => f.id === 'jww')!;
     expect(fmt.ext).toBe('jww');
-    const { bytes } = fmt.write(sampleDoc(), { jww: { scale: 50, center: false, time: 0 } });
+    const { bytes } = await fmt.write(sampleDoc(), { jww: { scale: 50, center: false, time: 0 } });
     const { doc, report } = await openCadFile('a.jww', bytes);
     expect(report.format).toBe('JWW');
     expect(doc.entities.length).toBeGreaterThan(5);

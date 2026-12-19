@@ -72,7 +72,7 @@ export async function pickDirectory(title: string): Promise<string | null> {
   return typeof r === 'string' ? r : null;
 }
 
-/** フォルダーの中の図面（DXF・DWG・JWW・SFC・P21）の一覧 */
+/** フォルダーの中の図面（DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z）の一覧 */
 export function listCadFiles(dir: string): Promise<string[]> {
   return invoke<string[]>('list_cad_files', { dir });
 }

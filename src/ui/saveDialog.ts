@@ -1,6 +1,6 @@
 /**
  * 保存ダイアログ。
- * 保存する形式（DXF / JWW / SFC / P21）と、JWW・SXF で保存するときの用紙・縮尺を選ぶ。
+ * 保存する形式（DXF / JWW / JWS / SFC / P21 / SFZ / P2Z）と、JWW・SXF で保存するときの用紙・縮尺を選ぶ。
  */
 import { boxValid } from '../core/bbox.ts';
 import type { CadDocument } from '../core/document.ts';
@@ -21,8 +21,11 @@ export interface SaveChoice {
 const FORMAT_NOTES: Record<SaveFormat['id'], string> = {
   'dxf-r12-sjis': $t`AutoCAD・IJCAD など、ほとんどの CAD で開けます`,
   jww: $t`Jw_cad（Ver.6 以降）で開けます`,
+  jws: $t`Jw_cad の図形ファイル。Jw_cad の「図形」コマンドで読み込んで配置できます`,
   sfc: $t`電子納品の CAD データ（SXF）。Jw_cad・SXF ブラウザなどで開けます`,
   p21: $t`電子納品の CAD データ（SXF）の国際標準の書き方。SXF 対応の CAD で開けます`,
+  sfz: $t`SFC を ZIP で圧縮したもの。ファイルが小さくなります`,
+  p2z: $t`P21 を ZIP で圧縮したもの。電子納品でよく使われます`,
 };
 
 const fmtNum = (v: number, digits = 0): string =>
@@ -42,14 +45,10 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 export function chooseSaveFormat(doc: CadDocument, formats: SaveFormat[]): Promise<SaveChoice | null> {
   const fromJww = doc.sourceExtras.jwwHeader !== undefined;
   const fromSxf = doc.sourceExtras.sxf !== undefined;
-  const initial =
-    fromJww || /\.jww$/i.test(doc.fileName)
-      ? 'jww'
-      : /\.p21$/i.test(doc.fileName)
-        ? 'p21'
-        : fromSxf || /\.sfc$/i.test(doc.fileName)
-          ? 'sfc'
-          : formats[0].id;
+  const ext = /\.([^.\\/]+)$/.exec(doc.fileName)?.[1].toLowerCase() ?? '';
+  const byExt: Partial<Record<string, SaveFormat['id']>> = { jww: 'jww', jws: 'jws', sfc: 'sfc', p21: 'p21', sfz: 'sfz', p2z: 'p2z' };
+  const initial = byExt[ext] ?? (fromJww ? 'jww' : fromSxf ? 'sfc' : formats[0].id);
+  let jwsMode = false;
   const base = doc.fileName.replace(/\.[^.]*$/, '') || $t`無題`;
 
   const dlg = el('dialog', 'dlg');
@@ -169,9 +168,12 @@ export function chooseSaveFormat(doc: CadDocument, formats: SaveFormat[]): Promi
     const s = Number(scaleSel.value);
     const w = (b.maxX - b.minX) / s;
     const h = (b.maxY - b.minY) / s;
-    const over = w > paper.w || h > paper.h;
+    // 図形ファイル（JWS）には用紙がないので、はみ出しは見ない
+    const over = !jwsMode && (w > paper.w || h > paper.h);
     note.textContent =
-      $t`図面の大きさ ${fmtNum(b.maxX - b.minX)} × ${fmtNum(b.maxY - b.minY)} → 用紙上 ${fmtNum(w, 1)} × ${fmtNum(h, 1)} mm` +
+      (jwsMode
+        ? $t`図形の大きさ ${fmtNum(b.maxX - b.minX)} × ${fmtNum(b.maxY - b.minY)} → 図寸 ${fmtNum(w, 1)} × ${fmtNum(h, 1)} mm`
+        : $t`図面の大きさ ${fmtNum(b.maxX - b.minX)} × ${fmtNum(b.maxY - b.minY)} → 用紙上 ${fmtNum(w, 1)} × ${fmtNum(h, 1)} mm`) +
       (over ? $t`（${paper.label} の用紙からはみ出します）` : '');
     note.classList.toggle('warn', over);
   };
@@ -198,21 +200,30 @@ export function chooseSaveFormat(doc: CadDocument, formats: SaveFormat[]): Promi
   const current = (): SaveFormat => formats.find((f) => f.id === radios.find((r) => r.checked)?.value) ?? formats[0];
   const updateFormat = (): void => {
     const f = current();
-    const isSxf = f.id === 'sfc' || f.id === 'p21';
-    jwwSet.hidden = f.id !== 'jww' && !isSxf;
-    layoutLegend.textContent = isSxf ? $t`SXF の用紙と縮尺` : $t`JWW の設定`;
+    const isSxf = f.id === 'sfc' || f.id === 'p21' || f.id === 'sfz' || f.id === 'p2z';
+    const isJw = f.id === 'jww' || f.id === 'jws';
+    jwsMode = f.id === 'jws';
+    jwwSet.hidden = !isJw && !isSxf;
+    layoutLegend.textContent = isSxf ? $t`SXF の用紙と縮尺` : jwsMode ? $t`JWS の設定` : $t`JWW の設定`;
+    paperLabel.hidden = jwsMode;
+    centerLabel.lastElementChild!.textContent = jwsMode ? $t`図形の中心を基準点にする` : $t`図面を用紙の中央に移動する`;
     // 元の図面と同じ形式で保存するときは、元の縮尺・用紙のまま
-    const keep = (f.id === 'jww' && fromJww) || (isSxf && fromSxf);
+    const keep = (isJw && fromJww) || (isSxf && fromSxf);
     controls.hidden = keep;
     keepNote.hidden = !keep;
-    if (f.id === 'jww' && fromJww) {
+    if (jwsMode && fromJww) {
+      keepNote.textContent = $t`元の Jw_cad の図面の縮尺（1/${fmtNum(jl.scale)}）・レイヤ構成のまま保存します。`;
+    } else if (f.id === 'jww' && fromJww) {
       keepNote.textContent = $t`元の JWW 図面の縮尺（1/${fmtNum(jl.scale)}）・用紙（${paperOf(jl.paperSize).label}）・レイヤ構成のまま保存します。`;
     } else if (isSxf && fromSxf) {
       keepNote.textContent = $t`元の SXF 図面の縮尺（1/${fmtNum(sl.scale, Number.isInteger(sl.scale) ? 0 : 2)}）・用紙のまま保存します。`;
     }
     centerHint.textContent = isSxf
       ? $t`SXF は用紙の左下が原点です。中央に移動すると、ほかの CAD で開いたときに図面が用紙に収まります。`
-      : $t`Jw_cad は用紙の中心が原点です。中央に移動すると、Jw_cad で開いたときに図面が用紙に収まります。`;
+      : jwsMode
+        ? $t`基準点は、Jw_cad で図形を配置するときにマウスで指す点です。外すと、図面の原点（0,0）が基準点になります。`
+        : $t`Jw_cad は用紙の中心が原点です。中央に移動すると、Jw_cad で開いたときに図面が用紙に収まります。`;
+    updateNote();
     dxfSet.style.display = f.id === 'dxf-r12-sjis' && nXref ? '' : 'none';
     fileLine.textContent = $t`ファイル名: ${base}.${f.ext}`;
   };
@@ -225,8 +236,8 @@ export function chooseSaveFormat(doc: CadDocument, formats: SaveFormat[]): Promi
 
   const optionsFor = (id: SaveFormat['id']): SaveOptions => {
     const layout = { paperSize: Number(paperSel.value), scale: Number(scaleSel.value), center: centerBox.checked };
-    if (id === 'jww') return fromJww ? {} : { jww: layout };
-    if (id === 'sfc' || id === 'p21') return fromSxf ? {} : { sxf: layout };
+    if (id === 'jww' || id === 'jws') return fromJww ? {} : { jww: layout };
+    if (id === 'sfc' || id === 'p21' || id === 'sfz' || id === 'p2z') return fromSxf ? {} : { sxf: layout };
     return { bindXrefs: !!bindBox?.checked };
   };
 

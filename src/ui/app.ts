@@ -717,7 +717,7 @@ export class App implements CommandHost {
       const choice = await chooseSaveFormat(this.doc, SAVE_FORMATS);
       if (!choice) return;
       const fmt = choice.format;
-      const { bytes, warnings } = fmt.write(this.doc, choice.options);
+      const { bytes, warnings } = await fmt.write(this.doc, choice.options);
       const name = (this.doc.fileName.replace(/\.[^.]*$/, '') || $t`無題`) + '.' + fmt.ext;
       const saved = await saveFileDialog(bytes, name, fmt.label, fmt.ext, this.filePath);
       if (saved) {

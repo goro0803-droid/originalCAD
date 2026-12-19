@@ -171,9 +171,9 @@ function recordLayout(doc: CadDocument, measure: Measure, layout: LayoutDef): Re
 // 初期設定・範囲
 // ---------------------------------------------------------------------------
 
-/** JWW から開いた図面の用紙枠（図面の座標）。Jw_cad は用紙の中心が原点 */
+/** JWW から開いた図面の用紙枠（図面の座標）。Jw_cad は用紙の中心が原点。図形ファイル（JWS）には用紙がない */
 export function jwwPaperFrame(doc: CadDocument): { frame: BBox; scale: number; paper: string } | null {
-  if (doc.sourceExtras.jwwHeader === undefined) return null;
+  if (doc.sourceExtras.jwwHeader === undefined || doc.sourceExtras.jwsBase !== undefined) return null;
   const lay = suggestJwwLayout(doc);
   const p = paperOf(lay.paperSize);
   const s = lay.scale;
