@@ -58,7 +58,7 @@ import { confirmAsk, isDesktop, openFileDialog, readFilePath, saveFileDialog, re
 import { LayersPanel } from './layers.ts';
 import { PropertiesPanel } from './properties.ts';
 import { openBatchDialog } from './batchDialog.ts';
-import { printPage } from './print.ts';
+import { printPage, printPageTo } from './print.ts';
 import { openPrintDialog } from './printDialog.ts';
 import { chooseSaveFormat } from './saveDialog.ts';
 import { loadDimStyle, openDimDialog, saveDimStyle } from './dimDialog.ts';
@@ -847,7 +847,9 @@ export class App implements CommandHost {
       }
       const metrics = canvasGlyphMetrics();
       for (;;) {
-        const choice = await openPrintDialog(rec, settings, { primary, viewBox: this.viewBox(), metrics });
+        // アプリ版は、プリンターと用紙を指定して直接印刷できる（一覧は画面を出しながら読む）
+        const printers = isDesktop && primary === 'print' ? import('./desktop.ts').then((d) => d.listPrinters()).catch(() => null) : null;
+        const choice = await openPrintDialog(rec, settings, { primary, viewBox: this.viewBox(), metrics, printers });
         if (!choice) return;
         settings = choice.settings;
         this.plotSettings = { doc: this.doc, space: this.space, settings };
@@ -862,8 +864,16 @@ export class App implements CommandHost {
         if (choice.action === 'print') {
           const page = layoutPlot(rec, settings, metrics);
           if (!page) return;
-          await printPage(page);
-          this.log($t`印刷画面を開きました（${paperDef(settings.paper).label} ${settings.landscape ? $t`横` : $t`縦`}）`);
+          const paper = `${paperDef(settings.paper).label} ${settings.landscape ? $t`横` : $t`縦`}`;
+          if (choice.printer) {
+            const copies = choice.copies ?? 1;
+            this.log($t`${choice.printer} へ送っています…`);
+            await printPageTo(page, choice.printer, copies, !settings.ctb && settings.mono);
+            this.log($t`${choice.printer} へ送りました（${paper}・${copies} 部）`);
+          } else {
+            await printPage(page);
+            this.log($t`印刷画面を開きました（${paper}）`);
+          }
         } else if (choice.action === 'svg') await this.saveSvg(rec, settings, metrics);
         else if (choice.action === 'hpgl') await this.saveHpgl(rec, settings);
         else await this.savePdf(rec, settings);

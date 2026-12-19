@@ -95,6 +95,177 @@ fn open_url(url: String) -> Result<(), String> {
         .map_err(|e| format!("ブラウザを開けませんでした: {e}"))
 }
 
+/// プリンターの一覧。[既定のプリンター, [(名前, [(用紙の幅, 高さ) mm, …]), …]]
+/// 用紙は、選んだ用紙がそのプリンターにあるかを確かめるのに使う（分からないときは空）
+#[tauri::command]
+async fn list_printers() -> (Option<String>, Vec<(String, Vec<(f64, f64)>)>) {
+    #[cfg(windows)]
+    {
+        printing::list_printers()
+    }
+    #[cfg(not(windows))]
+    {
+        (None, Vec::new())
+    }
+}
+
+/// 今の画面の印刷用の図面（#print-root）を、用紙の大きさ・向きを指定してプリンターへ送る（Windows の印刷画面は出さない）。
+/// width・height は用紙の向きどおりの mm
+#[tauri::command]
+async fn print_page(window: tauri::WebviewWindow, printer: String, copies: i32, width: f64, height: f64, mono: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
+        let err_tx = tx.clone();
+        window
+            .with_webview(move |wv| {
+                if let Err(e) = printing::start_print(&wv, &printer, copies, width, height, mono, tx) {
+                    let _ = err_tx.send(Err(e));
+                }
+            })
+            .map_err(|e| format!("印刷できませんでした: {e}"))?;
+        tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or_else(|_| Err("印刷の結果を受け取れませんでした".into())))
+            .await
+            .map_err(|e| format!("印刷できませんでした: {e}"))?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, printer, copies, width, height, mono);
+        Err("この OS では使えません".into())
+    }
+}
+
+#[cfg(windows)]
+mod printing {
+    use std::sync::mpsc::Sender;
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use webview2_com::PrintCompletedHandler;
+    use windows::core::{Interface, HSTRING, PCWSTR, PWSTR};
+    use windows::Win32::Graphics::Printing::{EnumPrintersW, GetDefaultPrinterW, PRINTER_ENUM_CONNECTIONS, PRINTER_ENUM_LOCAL, PRINTER_INFO_5W};
+    use windows::Win32::Storage::Xps::{DeviceCapabilitiesW, DC_PAPERSIZE};
+
+    fn wide_to_string(p: PWSTR) -> String {
+        if p.is_null() {
+            return String::new();
+        }
+        unsafe { p.to_string().unwrap_or_default() }
+    }
+
+    fn default_printer() -> Option<String> {
+        let mut len = 0u32;
+        unsafe {
+            let _ = GetDefaultPrinterW(None, &mut len);
+            if len == 0 {
+                return None;
+            }
+            let mut buf = vec![0u16; len as usize];
+            if !GetDefaultPrinterW(Some(PWSTR(buf.as_mut_ptr())), &mut len).as_bool() {
+                return None;
+            }
+            let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+            Some(String::from_utf16_lossy(&buf[..end]))
+        }
+    }
+
+    /// プリンターが持っている用紙の大きさ（mm。縦向き）
+    fn paper_sizes(name: PCWSTR, port: PCWSTR) -> Vec<(f64, f64)> {
+        unsafe {
+            let n = DeviceCapabilitiesW(name, port, DC_PAPERSIZE, None, None);
+            if n <= 0 || n > 4096 {
+                return Vec::new();
+            }
+            // POINT（0.1 mm 単位の幅・高さ）の並び
+            let mut pts = vec![0i32; n as usize * 2];
+            let got = DeviceCapabilitiesW(name, port, DC_PAPERSIZE, Some(PWSTR(pts.as_mut_ptr() as *mut u16)), None);
+            if got <= 0 {
+                return Vec::new();
+            }
+            pts.chunks(2).take(got as usize).map(|p| (p[0] as f64 / 10.0, p[1] as f64 / 10.0)).collect()
+        }
+    }
+
+    pub fn list_printers() -> (Option<String>, Vec<(String, Vec<(f64, f64)>)>) {
+        let flags = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
+        let mut needed = 0u32;
+        let mut count = 0u32;
+        let mut out = Vec::new();
+        unsafe {
+            let _ = EnumPrintersW(flags, PCWSTR::null(), 5, None, &mut needed, &mut count);
+            if needed > 0 {
+                // PRINTER_INFO_5W の並びとその文字列が入る。並びの境目に合うよう u64 で取る
+                let mut buf = vec![0u64; (needed as usize + 7) / 8];
+                let bytes = std::slice::from_raw_parts_mut(buf.as_mut_ptr() as *mut u8, needed as usize);
+                if EnumPrintersW(flags, PCWSTR::null(), 5, Some(bytes), &mut needed, &mut count).is_ok() {
+                    let infos = std::slice::from_raw_parts(buf.as_ptr() as *const PRINTER_INFO_5W, count as usize);
+                    for info in infos {
+                        let name = wide_to_string(info.pPrinterName);
+                        if name.is_empty() {
+                            continue;
+                        }
+                        let papers = paper_sizes(PCWSTR(info.pPrinterName.0), PCWSTR(info.pPortName.0));
+                        out.push((name, papers));
+                    }
+                }
+            }
+        }
+        (default_printer(), out)
+    }
+
+    /// 印刷を始める。終わったら（失敗しても）tx に結果を送る
+    pub fn start_print(
+        wv: &tauri::webview::PlatformWebview,
+        printer: &str,
+        copies: i32,
+        width: f64,
+        height: f64,
+        mono: bool,
+        tx: Sender<Result<(), String>>,
+    ) -> Result<(), String> {
+        let fail = |what: &str, e: windows::core::Error| format!("{what}: {}", e.message());
+        unsafe {
+            let core = wv.controller().CoreWebView2().map_err(|e| fail("印刷の準備ができませんでした", e))?;
+            let core16: ICoreWebView2_16 = core.cast().map_err(|e| fail("この WebView2 は印刷の指定に対応していません（WebView2 を新しくしてください）", e))?;
+            let env6: ICoreWebView2Environment6 = wv.environment().cast().map_err(|e| fail("この WebView2 は印刷の指定に対応していません", e))?;
+            let settings = env6.CreatePrintSettings().map_err(|e| fail("印刷の設定を作れませんでした", e))?;
+            let s2: ICoreWebView2PrintSettings2 = settings.cast().map_err(|e| fail("この WebView2 は印刷の指定に対応していません", e))?;
+            let landscape = width > height;
+            let (short, long) = if landscape { (height, width) } else { (width, height) };
+            let set = || -> windows::core::Result<()> {
+                settings.SetOrientation(if landscape { COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE } else { COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT })?;
+                // 用紙は縦向きの幅・高さ（インチ）で指定し、向きは上で指定する
+                settings.SetPageWidth(short / 25.4)?;
+                settings.SetPageHeight(long / 25.4)?;
+                settings.SetMarginTop(0.0)?;
+                settings.SetMarginBottom(0.0)?;
+                settings.SetMarginLeft(0.0)?;
+                settings.SetMarginRight(0.0)?;
+                settings.SetScaleFactor(1.0)?;
+                settings.SetShouldPrintBackgrounds(true)?;
+                settings.SetShouldPrintHeaderAndFooter(false)?;
+                settings.SetShouldPrintSelectionOnly(false)?;
+                s2.SetPrinterName(&HSTRING::from(printer))?;
+                s2.SetMediaSize(COREWEBVIEW2_PRINT_MEDIA_SIZE_CUSTOM)?;
+                s2.SetCopies(copies.clamp(1, 999))?;
+                s2.SetColorMode(if mono { COREWEBVIEW2_PRINT_COLOR_MODE_GRAYSCALE } else { COREWEBVIEW2_PRINT_COLOR_MODE_COLOR })?;
+                Ok(())
+            };
+            set().map_err(|e| fail("印刷の設定を作れませんでした", e))?;
+            let handler = PrintCompletedHandler::create(Box::new(move |hr, status| {
+                let r = match hr {
+                    Err(e) => Err(format!("印刷できませんでした: {}", e.message())),
+                    Ok(()) if status == COREWEBVIEW2_PRINT_STATUS_SUCCEEDED => Ok(()),
+                    Ok(()) if status == COREWEBVIEW2_PRINT_STATUS_PRINTER_UNAVAILABLE => Err("プリンターが使えません（電源・接続を確かめてください）".into()),
+                    Ok(()) => Err("印刷できませんでした".into()),
+                };
+                let _ = tx.send(r);
+                Ok(())
+            }));
+            core16.Print(&settings, &handler).map_err(|e| fail("印刷できませんでした", e))?;
+        }
+        Ok(())
+    }
+}
+
 /// encodeURIComponent した文字列を元に戻す
 fn percent_decode(s: &str) -> Result<String, String> {
     let b = s.as_bytes();
@@ -116,7 +287,7 @@ fn percent_decode(s: &str) -> Result<String, String> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_file, write_file, initial_file, path_exists, list_cad_files, fonts_dir, open_url])
+        .invoke_handler(tauri::generate_handler![read_file, write_file, initial_file, path_exists, list_cad_files, fonts_dir, open_url, list_printers, print_page])
         .run(tauri::generate_context!())
         .expect("originalCAD を起動できませんでした");
 }

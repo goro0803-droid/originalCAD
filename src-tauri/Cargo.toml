@@ -1,6 +1,6 @@
 [package]
 name = "original-cad"
-version = "0.27.0"
+version = "0.28.0"
 description = "2D CAD（DXF・DWG・JWW・SXF）の Windows アプリ版"
 license = "GPL-3.0-or-later"
 edition = "2021"
@@ -12,6 +12,11 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+
+# 用紙を指定した印刷（WebView2 の Print）と、プリンターの一覧（Windows の印刷の仕組み）。どちらも Tauri がすでに使っている版
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Storage_Xps"] }
 
 # 配布用は小さく速く
 [profile.release]

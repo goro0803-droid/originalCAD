@@ -484,6 +484,22 @@ html[lang='en'] #main:has(#ad-slot:not([hidden])) {
 .dlg .num {
   width: 76px;
 }
+/* 印刷の画面のプリンター: 名前が長くても部数と 1 行に収める */
+.dlg .printer-row {
+  flex-wrap: nowrap;
+  gap: 8px 12px;
+}
+.dlg .printer-row select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.dlg .printer-row label {
+  flex: none;
+  white-space: nowrap;
+}
+.dlg .printer-row .num {
+  width: 56px;
+}
 .dlg button.small {
   padding: 2px 8px;
   border-color: var(--border);

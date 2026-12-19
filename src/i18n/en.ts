@@ -666,7 +666,7 @@ export const EN: Record<string, string> = {
   "{} {}個": "{} ×{}",
   "印刷する図形がありません": "There are no objects to print",
   "印刷範囲": "Print area",
-  "印刷画面を開きました（{} {}）": "Opened the print dialog ({} {})",
+  "印刷画面を開きました（{}）": "Opened the print dialog ({0})",
   "横": "Landscape",
   "縦": "Portrait",
   "印刷できませんでした: {}": "Could not print: {}",
@@ -1304,4 +1304,16 @@ export const EN: Record<string, string> = {
   "AutoCAD の版 ": "AutoCAD version ",
   "AutoCAD {} 形式": "AutoCAD {} format",
   "渡す相手の CAD の版と同じか、それより古い版を選んでください。2007 以降の形式は文字を UTF-8 で書くので、どの言語の文字もそのまま残ります。": "Choose the same version as the recipient's CAD software, or an older one. Version 2007 and later write text in UTF-8, so characters of any language are kept as they are.",
+
+  // ---- 0.28.0: 印刷の用紙サイズを指定して直接印刷（アプリ版）
+  "{} へ送っています…": "Sending to {0}...",
+  "{} へ送りました（{}・{} 部）": "Sent to {0} ({1}, {2} copies)",
+  "プリンター": "Printer",
+  "プリンターを調べています…": "Looking for printers...",
+  "部数": "Copies",
+  "部数 ": "Copies ",
+  "{}（既定）": "{0} (default)",
+  "Windows の印刷画面で選ぶ…": "Choose in the Windows print dialog...",
+  "「印刷」を押すと、用紙を {} {} に指定して、{} へ送ります（Windows の印刷画面は出ません）。": "Print sends the drawing to {2} on {0} {1} paper (the Windows print dialog is not shown). ",
+  "このプリンターの用紙に {} がありません。縮小されたり、印刷できなかったりすることがあります。": "This printer has no {0} paper. The drawing may be scaled down or not printed.",
 };

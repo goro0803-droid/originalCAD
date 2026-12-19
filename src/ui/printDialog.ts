@@ -44,6 +44,16 @@ export type PrintAction = 'print' | 'pdf' | 'svg' | 'hpgl' | 'pickWindow';
 export interface PrintChoice {
   action: PrintAction;
   settings: PlotSettings;
+  /** アプリ版で、印刷画面を出さずに送るプリンター（なければ Windows の印刷画面を出す） */
+  printer?: string;
+  /** 部数（printer があるとき） */
+  copies?: number;
+}
+
+/** アプリ版のプリンターの一覧（desktop.ts の listPrinters の結果） */
+export interface PrinterList {
+  defaultName: string | null;
+  printers: { name: string; papers: [number, number][] }[];
 }
 
 export interface PrintDialogOptions {
@@ -53,6 +63,33 @@ export interface PrintDialogOptions {
   viewBox: BBox | null;
   /** 下見の文字の寸法 */
   metrics: GlyphMetrics;
+  /** アプリ版だけ: プリンターの一覧（読み込み中は Promise。読めなければ null） */
+  printers?: Promise<PrinterList | null> | null;
+}
+
+/** 前に選んだプリンター（'' は Windows の印刷画面で選ぶ） */
+const PRINTER_KEY = 'originalcad.printer';
+const loadPrinter = (): string | null => {
+  try {
+    return localStorage.getItem(PRINTER_KEY);
+  } catch {
+    return null;
+  }
+};
+const savePrinter = (name: string): void => {
+  try {
+    localStorage.setItem(PRINTER_KEY, name);
+  } catch {
+    // 覚えられなくても印刷はできる
+  }
+};
+
+/** プリンターがその大きさの用紙を持っているか（向きは問わない。2 mm まで違ってよい）。分からないときは true */
+export function printerHasPaper(papers: [number, number][], w: number, h: number): boolean {
+  if (papers.length === 0) return true;
+  const a = Math.min(w, h);
+  const b = Math.max(w, h);
+  return papers.some(([pw, ph]) => Math.abs(Math.min(pw, ph) - a) <= 2 && Math.abs(Math.max(pw, ph) - b) <= 2);
 }
 
 const LINE_WIDTHS = [0.09, 0.13, 0.18, 0.25, 0.35, 0.5];
@@ -76,6 +113,54 @@ export function openPrintDialog(rec: RecordedDrawing, initial: PlotSettings, o: 
   const right = el('div', 'print-side');
   body.append(left, right);
   form.appendChild(body);
+
+  // ---- プリンター（アプリ版だけ）。選んだ用紙を指定して、Windows の印刷画面を出さずに印刷する
+  let printerList: PrinterList | null = null;
+  let printerSel: HTMLSelectElement | null = null;
+  let copiesInput: HTMLInputElement | null = null;
+  if (o.printers) {
+    const printerSet = el('fieldset');
+    printerSet.appendChild(el('legend', undefined, $t`プリンター`));
+    const row = el('div', 'dlg-row printer-row');
+    const sel = el('select');
+    sel.setAttribute('aria-label', $t`プリンター`);
+    const loading = el('option', undefined, $t`プリンターを調べています…`);
+    loading.value = '';
+    sel.appendChild(loading);
+    const copies = el('input');
+    copies.type = 'number';
+    copies.min = '1';
+    copies.max = '99';
+    copies.step = '1';
+    copies.value = '1';
+    copies.className = 'num';
+    copies.setAttribute('aria-label', $t`部数`);
+    const copiesLabel = el('label', undefined, $t`部数 `);
+    copiesLabel.appendChild(copies);
+    row.append(sel, copiesLabel);
+    printerSet.appendChild(row);
+    left.appendChild(printerSet);
+    printerSel = sel;
+    copiesInput = copies;
+    void o.printers.then((list) => {
+      printerList = list;
+      const names = list?.printers.map((p) => p.name) ?? [];
+      const saved = loadPrinter();
+      const want = saved !== null && (saved === '' || names.includes(saved)) ? saved : (list?.defaultName && names.includes(list.defaultName) ? list.defaultName : (names[0] ?? ''));
+      sel.replaceChildren();
+      for (const n of names) {
+        const opt = el('option', undefined, n === list?.defaultName ? $t`${n}（既定）` : n);
+        opt.value = n;
+        sel.appendChild(opt);
+      }
+      const viaDialog = el('option', undefined, $t`Windows の印刷画面で選ぶ…`);
+      viaDialog.value = '';
+      sel.appendChild(viaDialog);
+      sel.value = want;
+      update();
+    });
+  }
+  const chosenPrinter = (): string => printerSel?.value ?? '';
 
   // ---- 用紙
   const paperSet = el('fieldset');
@@ -390,6 +475,7 @@ export function openPrintDialog(rec: RecordedDrawing, initial: PlotSettings, o: 
         note.textContent = '';
         note.classList.remove('warn');
         paperHint.textContent = '';
+        paperHint.classList.remove('warn');
         return;
       }
       preview.innerHTML = plotToSvg(page, { sheet: true });
@@ -407,9 +493,16 @@ export function openPrintDialog(rec: RecordedDrawing, initial: PlotSettings, o: 
         `${s.scale === 'fit' ? $t`用紙に合わせた縮尺 ` : $t`縮尺 `}${scaleLabel(f.k)}` +
         (over ? $t`。範囲が用紙からはみ出します（はみ出した部分は印刷されません）` : '');
       note.classList.toggle('warn', over);
-      paperHint.textContent =
-        $t`印刷するときは、次に出る Windows の印刷画面で「その他の設定」の「用紙サイズ」を ${pd.label} にしてください。` +
-        $t`違う用紙のままだと、用紙に合わせて縮小され、縮尺どおりに印刷されません。`;
+      const printer = chosenPrinter();
+      const info = printerList?.printers.find((p) => p.name === printer);
+      const lacks = info !== undefined && !printerHasPaper(info.papers, page.width, page.height);
+      printBtn.textContent = printer ? $t`印刷` : $t`印刷…`;
+      paperHint.classList.toggle('warn', lacks);
+      paperHint.textContent = printer
+        ? $t`「印刷」を押すと、用紙を ${pd.label} ${s.landscape ? $t`横` : $t`縦`} に指定して、${printer} へ送ります（Windows の印刷画面は出ません）。` +
+          (lacks ? $t`このプリンターの用紙に ${pd.label} がありません。縮小されたり、印刷できなかったりすることがあります。` : '')
+        : $t`印刷するときは、次に出る Windows の印刷画面で「その他の設定」の「用紙サイズ」を ${pd.label} にしてください。` +
+          $t`違う用紙のままだと、用紙に合わせて縮小され、縮尺どおりに印刷されません。`;
     });
   };
 
@@ -446,8 +539,12 @@ export function openPrintDialog(rec: RecordedDrawing, initial: PlotSettings, o: 
       read();
       const done = v === 'print' || v === 'pdf' || v === 'svg' || v === 'hpgl';
       if (done) setSelectedTable(s.ctb?.name ?? null);
+      // 一覧を読み終えていれば、選んだプリンターを次も使う
+      if (done && printerSel && printerSel.options.length > 1) savePrinter(chosenPrinter());
+      const printer = chosenPrinter();
+      const copies = Math.min(99, Math.max(1, Math.round(Number(copiesInput?.value)) || 1));
       dlg.remove();
-      resolve(done || v === 'pickWindow' ? { action: v, settings: { ...s } } : null);
+      resolve(done || v === 'pickWindow' ? { action: v, settings: { ...s }, ...(printer ? { printer, copies } : {}) } : null);
     });
   });
 }

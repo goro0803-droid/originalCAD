@@ -86,6 +86,23 @@ export async function writePath(path: string, bytes: Uint8Array): Promise<void> 
   await invoke('write_file', bytes, { headers: { path: encodeURIComponent(path) } });
 }
 
+/** プリンターの名前と、持っている用紙（mm。縦向きの幅・高さ。分からないときは空） */
+export interface PrinterInfo {
+  name: string;
+  papers: [number, number][];
+}
+
+/** プリンターの一覧と既定のプリンター */
+export async function listPrinters(): Promise<{ defaultName: string | null; printers: PrinterInfo[] }> {
+  const [defaultName, list] = await invoke<[string | null, [string, [number, number][]][]]>('list_printers');
+  return { defaultName, printers: list.map(([name, papers]) => ({ name, papers })) };
+}
+
+/** 画面の印刷用の図面（#print-root）を、用紙の大きさ（向きどおりの mm）を指定してプリンターへ送る。終わるまで待つ */
+export async function printToPrinter(o: { printer: string; copies: number; width: number; height: number; mono: boolean }): Promise<void> {
+  await invoke('print_page', o);
+}
+
 /** Windows のフォントのファイルを読む（なければ null） */
 export async function readFontFile(name: string): Promise<Uint8Array | null> {
   const dir = await invoke<string>('fonts_dir');

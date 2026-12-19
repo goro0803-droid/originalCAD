@@ -1,11 +1,12 @@
 /**
- * 印刷。用紙に置いた図面の SVG を印刷用の場所に入れて、Windows（ブラウザー）の印刷画面を出す。
- * 印刷画面では、プリンター・部数などを選べる（用紙の大きさと向きは、こちらで選んだものが最初に選ばれる）
+ * 印刷。用紙に置いた図面の SVG を印刷用の場所（#print-root）に入れて印刷する。
+ *  - printPage: Windows（ブラウザー）の印刷画面を出す。プリンター・部数などはそこで選ぶ（用紙はプリンターの既定になることがある）
+ *  - printPageTo: アプリ版で、プリンター・部数・用紙の大きさと向きを指定して、印刷画面を出さずに印刷する
  */
 import type { PlotPage } from '../plot/plot.ts';
 import { plotToSvg } from '../plot/svg.ts';
 
-export async function printPage(page: PlotPage): Promise<void> {
+async function withPrintRoot(page: PlotPage, run: () => void | Promise<void>): Promise<void> {
   const root = document.createElement('div');
   root.id = 'print-root';
   root.style.width = `${page.width}mm`;
@@ -20,9 +21,18 @@ export async function printPage(page: PlotPage): Promise<void> {
     // 文字のフォントの準備ができてから印刷する
     await document.fonts.ready;
     await new Promise((r) => requestAnimationFrame(() => r(null)));
-    window.print();
+    await run();
   } finally {
     root.remove();
     style.remove();
   }
+}
+
+export function printPage(page: PlotPage): Promise<void> {
+  return withPrintRoot(page, () => window.print());
+}
+
+export async function printPageTo(page: PlotPage, printer: string, copies: number, mono: boolean): Promise<void> {
+  const d = await import('./desktop.ts');
+  await withPrintRoot(page, () => d.printToPrinter({ printer, copies, width: page.width, height: page.height, mono }));
 }
