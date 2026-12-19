@@ -20,7 +20,7 @@ const app = new App({
   coords: $('coords'),
   info: $('info'),
   title: $('title'),
-  toggles: { snap: $('t-snap'), ortho: $('t-ortho'), grid: $('t-grid'), bg: $('t-bg') },
+  toggles: { snap: $('t-snap'), ortho: $('t-ortho'), grid: $('t-grid'), lw: $('t-lw'), bg: $('t-bg') },
   layers: $('layers'),
   props: $('props'),
 });
@@ -29,7 +29,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-cmd]')) {
   b.addEventListener('click', () => app.runCommandById(b.dataset.cmd!));
 }
 
-for (const name of ['snap', 'ortho', 'grid', 'bg'] as const) {
+for (const name of ['snap', 'ortho', 'grid', 'lw', 'bg'] as const) {
   $(`t-${name}`).addEventListener('click', () => {
     app.toggle(name);
     app.focusCommand();

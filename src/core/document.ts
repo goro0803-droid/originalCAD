@@ -46,6 +46,8 @@ export interface DocHeader {
   insUnits: number;
   /** 名前の印刷スタイル（STB）を使う図面か（DXF・DWG の $PSTYLEMODE = 0） */
   namedPlotStyles?: boolean;
+  /** 画面に線の太さを表示する図面か（DXF・DWG の $LWDISPLAY）。分からなければ undefined */
+  lwDisplay?: boolean;
 }
 
 /** 日本の図面でよく使う線種（acadiso.lin 相当、mm） */

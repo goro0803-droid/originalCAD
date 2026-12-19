@@ -135,6 +135,8 @@ class DwgConverter {
     h.ltScale = db.header?.LTSCALE || 1;
     h.insUnits = db.header?.INSUNITS ?? 0;
     if (info.plotStyles) h.namedPlotStyles = info.plotStyles.named;
+    const lwd = db.header?.LWDISPLAY;
+    if (typeof lwd === 'number') h.lwDisplay = lwd !== 0;
     this.report = {
       format: 'DWG',
       version: `${info.acadVer} (${VERSION_NAMES[info.acadVer] ?? $t`不明`})`,

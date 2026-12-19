@@ -364,7 +364,7 @@ class Dxf2000Writer {
     v('$CELWEIGHT');
     this.gi(370, -1);
     v('$LWDISPLAY');
-    this.gi(290, 0);
+    this.gi(290, doc.header.lwDisplay ? 1 : 0);
     v('$INSUNITS');
     this.gi(70, doc.header.insUnits ?? 4);
     v('$PSTYLEMODE');

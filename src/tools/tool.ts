@@ -14,6 +14,8 @@ export interface Settings {
   ortho: boolean;
   grid: boolean;
   dark: boolean;
+  /** 画面に線の太さを表示する（AutoCAD の LWDISPLAY） */
+  lwDisplay: boolean;
   textHeight: number;
   offsetDist: number;
   /** 寸法の設定 */

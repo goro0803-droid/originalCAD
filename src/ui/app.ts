@@ -95,7 +95,7 @@ export interface AppElements {
   coords: HTMLElement;
   info: HTMLElement;
   title: HTMLElement;
-  toggles: Record<'snap' | 'ortho' | 'grid' | 'bg', HTMLElement>;
+  toggles: Record<'snap' | 'ortho' | 'grid' | 'lw' | 'bg', HTMLElement>;
   layers: HTMLElement;
   props: HTMLElement;
 }
@@ -105,12 +105,30 @@ const PREVIEW = '#ffd54a';
 const SNAP_COLOR = '#3ddc84';
 const A3: { minX: number; minY: number; maxX: number; maxY: number } = { minX: 0, minY: 0, maxX: 420, maxY: 297 };
 
+/** 線の太さを表示するとき、モデルで線の太さ 1 mm を何ピクセルで描くか（96 dpi の画面の実寸。0.25 mm が 1 ピクセル、0.5 mm が 2 ピクセル） */
+const MODEL_LW_PX_PER_MM = 96 / 25.4;
+const LW_DISPLAY_KEY = 'originalcad.lwdisplay';
+function loadLwDisplay(): boolean {
+  try {
+    return localStorage.getItem(LW_DISPLAY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function saveLwDisplay(on: boolean): void {
+  try {
+    localStorage.setItem(LW_DISPLAY_KEY, on ? '1' : '0');
+  } catch {
+    // 覚えられなくても表示は切り替わる
+  }
+}
+
 export class App implements CommandHost {
   doc = new CadDocument();
   history = new History(this.doc);
   view = new Viewport();
   selection = new Set<number>();
-  settings: Settings = { snap: true, ortho: false, grid: false, dark: true, textHeight: 3.5, offsetDist: 10, dim: loadDimStyle(), hatch: loadHatch(1) };
+  settings: Settings = { snap: true, ortho: false, grid: false, dark: true, lwDisplay: loadLwDisplay(), textHeight: 3.5, offsetDist: 10, dim: loadDimStyle(), hatch: loadHatch(1) };
   tool: Tool | null = null;
   lastPoint: Vec2 | null = null;
 
@@ -788,6 +806,11 @@ export class App implements CommandHost {
     this.tool = null;
     this.doc = doc;
     ensureLayouts(doc);
+    // 線の太さの表示は、図面が持っていればそれに従い（AutoCAD と同じく図面ごと）、なければ今の設定を図面に覚えさせる
+    if (doc.header.lwDisplay !== undefined && doc.header.lwDisplay !== this.settings.lwDisplay) {
+      this.settings.lwDisplay = doc.header.lwDisplay;
+      this.updateToggles();
+    } else doc.header.lwDisplay = this.settings.lwDisplay;
     this.space = null;
     this.spaceViews.clear();
     this.vpEdit = null;
@@ -1008,7 +1031,11 @@ export class App implements CommandHost {
   // 表示の切り替え
   // ===========================================================================
 
-  toggle(name: 'snap' | 'ortho' | 'grid' | 'bg'): void {
+  toggle(name: 'snap' | 'ortho' | 'grid' | 'lw' | 'bg'): void {
+    if (name === 'lw') {
+      this.toggleLineweights();
+      return;
+    }
     if (name === 'bg') this.settings.dark = !this.settings.dark;
     else this.settings[name] = !this.settings[name];
     const labels = { snap: $t`スナップ`, ortho: $t`直交モード`, grid: $t`グリッド` } as const;
@@ -1019,8 +1046,29 @@ export class App implements CommandHost {
     this.requestRender();
   }
 
+  /** 線の太さを画面に表示する・しない（LWDISPLAY）。図面にも覚えさせ（DXF 2000 以降の保存で $LWDISPLAY に書く）、次に起動したときも使う */
+  toggleLineweights(): void {
+    this.setLwDisplay(!this.settings.lwDisplay);
+    this.log($t`線の太さの表示: ${this.settings.lwDisplay ? $t`オン` : $t`オフ`}`);
+  }
+
+  private setLwDisplay(on: boolean): void {
+    this.settings.lwDisplay = on;
+    this.doc.header.lwDisplay = on;
+    saveLwDisplay(on);
+    this.updateToggles();
+    this.requestRender();
+  }
+
+  /** 線の太さを表示するときの、描く関数への指定（モデルは画面の拡大に関係なく一定、レイアウトは用紙の 1 mm に合わせる） */
+  private lwOpts(): { lwPxPerMm?: number; lwRound?: boolean } {
+    if (!this.settings.lwDisplay) return {};
+    return this.space !== null ? { lwPxPerMm: this.view.scale } : { lwPxPerMm: MODEL_LW_PX_PER_MM, lwRound: true };
+  }
+
   private updateToggles(): void {
     const t = this.els.toggles;
+    t.lw.classList.toggle('on', this.settings.lwDisplay);
     t.snap.classList.toggle('on', this.settings.snap);
     t.ortho.classList.toggle('on', this.settings.ortho);
     t.grid.classList.toggle('on', this.settings.grid);
@@ -1392,7 +1440,8 @@ export class App implements CommandHost {
       this.dl = buildDisplayList(this.doc, list, { dark, origin: this.space !== null ? { x: 0, y: 0 } : this.origin, measure: this.measure });
       this.dlKey = key;
     }
-    drawDisplayList(g, view, this.dl, { dpr });
+    const lwo = this.lwOpts();
+    drawDisplayList(g, view, this.dl, { dpr, ...lwo });
     if (this.vpEdit) this.drawActiveViewportFrame();
 
     if (this.selection.size) {
@@ -1403,14 +1452,14 @@ export class App implements CommandHost {
           override: HIGHLIGHT,
           measure: this.measure,
         });
-      drawDisplayList(g, view, this.selDl, { dpr, lineWidthPx: 2.5 });
+      drawDisplayList(g, view, this.selDl, { dpr, lineWidthPx: 2.5, ...lwo });
     }
 
     if (this.tool && this.cursorScreen && !this.tool.selecting) {
       const ents = this.tool.preview(this.effectivePoint());
       if (ents.length) {
         const pdl = buildDisplayList(this.doc, ents, { dark, origin: this.origin, override: PREVIEW, measure: this.measure });
-        drawDisplayList(g, view, pdl, { dpr });
+        drawDisplayList(g, view, pdl, { dpr, ...lwo });
       }
     }
 
@@ -1712,7 +1761,7 @@ export class App implements CommandHost {
       const S = view.toScreen(vp.c);
       fv.cx = vp.viewCenter.x - (S.x - view.width / 2) / fv.scale;
       fv.cy = vp.viewCenter.y + (S.y - view.height / 2) / fv.scale;
-      drawDisplayList(g, fv, this.paperModelDl, { dpr: this.dpr });
+      drawDisplayList(g, fv, this.paperModelDl, { dpr: this.dpr, ...this.lwOpts() });
     } else {
       let dl = this.vpDls.get(vp);
       if (!dl) {
@@ -1725,7 +1774,7 @@ export class App implements CommandHost {
         });
         this.vpDls.set(vp, dl);
       }
-      drawDisplayList(g, view, dl, { dpr: this.dpr });
+      drawDisplayList(g, view, dl, { dpr: this.dpr, ...this.lwOpts() });
     }
     g.restore();
   }

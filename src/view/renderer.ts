@@ -536,8 +536,25 @@ class Builder {
 
 export interface DrawOptions {
   dpr: number;
-  /** 線の太さ（画面ピクセル） */
+  /** 線の太さ（画面ピクセル）。いちばん細い太さ */
   lineWidthPx?: number;
+  /**
+   * 線の太さを表示するとき（AutoCAD の LWDISPLAY）、図形の線の太さ 1 mm を何ピクセルで描くか。
+   * モデルは画面の拡大に関係なく一定（lwRound で整数のピクセルに丸める）、レイアウトは用紙の 1 mm の大きさ
+   */
+  lwPxPerMm?: number;
+  lwRound?: boolean;
+}
+
+/** 線の太さが「既定」の図形の太さ（AutoCAD の LWDEFAULT の初期値 0.25 mm） */
+export const LW_DEFAULT_MM = 0.25;
+
+/** 線の太さ（1/100 mm。-3 は既定）を、画面のピクセルにする。0.00 mm と細い線は 1 ピクセル */
+export function lineweightPx(lw: number, pxPerMm: number, round: boolean): number {
+  if (lw === 0) return 1;
+  const mm = lw > 0 ? lw / 100 : LW_DEFAULT_MM;
+  const px = mm * pxPerMm;
+  return Math.max(1, round ? Math.round(px) : px);
 }
 
 export function drawDisplayList(g: CanvasRenderingContext2D, view: Viewport, dl: DisplayList, o: DrawOptions): void {
@@ -551,12 +568,19 @@ export function drawDisplayList(g: CanvasRenderingContext2D, view: Viewport, dl:
     g.fillStyle = f.css;
     g.fill(f.path as Path2D, 'evenodd');
   }
-  const lw = (o.lineWidthPx ?? 1) / s;
+  const minPx = o.lineWidthPx ?? 1;
+  const lwCache = new Map<number, number>();
+  const pxOf = (lw: number): number => {
+    if (!o.lwPxPerMm) return minPx;
+    let px = lwCache.get(lw);
+    if (px === undefined) lwCache.set(lw, (px = Math.max(minPx, lineweightPx(lw, o.lwPxPerMm, !!o.lwRound))));
+    return px;
+  };
   g.lineCap = 'butt';
   g.lineJoin = 'round';
   for (const st of dl.strokes.values()) {
     g.strokeStyle = st.css;
-    g.lineWidth = Math.max(st.width, lw);
+    g.lineWidth = Math.max(st.width, pxOf(st.lw) / s);
     if (st.dash) {
       const total = st.dash.reduce((a, b) => a + b, 0);
       g.setLineDash(total * s >= 4 ? st.dash : []);

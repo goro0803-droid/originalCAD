@@ -292,6 +292,9 @@ class DxfParser {
           if (p.code === 10) this.plim[1].x = parseFloat(p.value) || 0;
           if (p.code === 20) this.plim[1].y = parseFloat(p.value) || 0;
           break;
+        case '$LWDISPLAY':
+          if (p.code === 290) h.lwDisplay = parseInt(p.value, 10) !== 0;
+          break;
         case '$PSTYLEMODE':
           // 1 = 色従属印刷スタイル（CTB）、0 = 名前の印刷スタイル（STB）
           if (p.code === 290) h.namedPlotStyles = parseInt(p.value, 10) === 0;

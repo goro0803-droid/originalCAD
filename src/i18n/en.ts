@@ -1316,4 +1316,9 @@ export const EN: Record<string, string> = {
   "Windows の印刷画面で選ぶ…": "Choose in the Windows print dialog...",
   "「印刷」を押すと、用紙を {} {} に指定して、{} へ送ります（Windows の印刷画面は出ません）。": "Print sends the drawing to {2} on {0} {1} paper (the Windows print dialog is not shown). ",
   "このプリンターの用紙に {} がありません。縮小されたり、印刷できなかったりすることがあります。": "This printer has no {0} paper. The drawing may be scaled down or not printed.",
+
+  // ---- 0.29.0: 画面での線の太さの表示（LWDISPLAY）
+  "線の太さの表示の切り替え": "Toggle lineweight display",
+  "線の太さの表示: {}": "Lineweight display: {0}",
+  "線の太さを画面に表示（LWDISPLAY）": "Show lineweights on screen (LWDISPLAY)",
 };

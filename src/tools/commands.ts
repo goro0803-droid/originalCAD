@@ -63,6 +63,8 @@ export interface CommandHost extends Host {
   printDrawing(primary: 'print' | 'pdf' | 'svg' | 'hpgl'): void;
   batchConvert(): void;
   options(): Promise<void>;
+  /** 線の太さの表示の切り替え（LWDISPLAY） */
+  toggleLineweights(): void;
 }
 
 export interface CommandDef {
@@ -159,6 +161,7 @@ export const COMMANDS: CommandDef[] = [
   { id: 'svg', names: ['SVG', 'EXPORTSVG', 'SVG出力'], label: $t`SVG 出力`, run: (h) => h.printDrawing('svg') },
   { id: 'hpgl', names: ['HPGL', 'EXPORTHPGL', 'HPGL出力', 'PLT'], label: $t`HPGL 出力`, run: (h) => h.printDrawing('hpgl') },
   { id: 'batch', names: ['BATCH', 'CONVERT', 'まとめて変換', '一括変換'], label: $t`まとめて変換`, run: (h) => h.batchConvert() },
+  { id: 'lwdisplay', names: ['LWDISPLAY', 'LWEIGHT', 'LWT', 'LW', '線の太さ', '線の太さの表示'], label: $t`線の太さの表示の切り替え`, run: (h) => h.toggleLineweights() },
   { id: 'options', names: ['OPTIONS', 'OP', 'LANG', 'オプション', '言語'], label: $t`オプション（言語）`, run: (h) => h.options() },
   { id: 'help', names: ['HELP', '?', 'ヘルプ'], label: $t`ヘルプ`, run: (h) => h.showHelp() },
 ];
