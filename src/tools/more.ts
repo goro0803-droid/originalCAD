@@ -5,19 +5,17 @@
  */
 import { ACI_NAMES } from '../core/aci.ts';
 import {
-  chamferLines,
   entityArea,
   entityLength,
   explodeEntity,
-  filletLines,
   polyAreaLength,
   polygonVertices,
-  type CornerResult,
 } from '../core/edit.ts';
 import { BYBLOCK, BYLAYER, cloneEntity, TYPE_LABELS, LW_BYBLOCK, LW_DEFAULT, type Entity, type LineEntity } from '../core/entities.ts';
 import { angleOf, DEG, dist, normalize, perp, mul, rotateAbout, TAU, translate, type Vec2 } from '../core/geometry.ts';
 import { entitiesBBox } from '../core/prims.ts';
 import { transformEntity } from '../core/transform.ts';
+import { cornerAny, cornerPolylineAll, type CornerSpec } from '../core/polyfillet.ts';
 import { extendAny, trimAny } from '../core/polytrim.ts';
 import { parseNumber } from './input.ts';
 import { Tool, type Host } from './tool.ts';
@@ -680,20 +678,25 @@ export class TrimTool extends Tool {
   }
 }
 
-/** フィレット・面取り（2本の線） */
+/** フィレット・面取り（線・ポリライン） */
 export class CornerTool extends Tool {
   readonly label: string;
   private chamfer: boolean;
   private static radius = 0;
   private static d1 = 5;
   private static d2 = 5;
-  private phase: 'first' | 'second' | 'radius' | 'd1' | 'd2' = 'first';
-  private first: { e: LineEntity; p: Vec2 } | null = null;
+  private phase: 'first' | 'second' | 'radius' | 'd1' | 'd2' | 'poly' = 'first';
+  private first: { e: Entity; p: Vec2 } | null = null;
 
   constructor(host: Host, chamfer: boolean) {
     super(host);
     this.chamfer = chamfer;
     this.label = chamfer ? $t`面取り` : $t`フィレット`;
+  }
+
+  private get spec(): CornerSpec {
+    const C = CornerTool;
+    return this.chamfer ? { k: 'chamfer', d1: C.d1, d2: C.d2 } : { k: 'fillet', r: C.radius };
   }
 
   prompt(): string {
@@ -706,11 +709,13 @@ export class CornerTool extends Tool {
       case 'd2':
         return $t`2本目の面取りの距離を指定 <${C.d2}>:`;
       case 'second':
-        return $t`2本目の線を選択:`;
+        return $t`2本目の線・ポリラインの区間を選択:`;
+      case 'poly':
+        return this.chamfer ? $t`角をまとめて面取りするポリラインを選択:` : $t`角をまとめて丸めるポリラインを選択:`;
       default:
         return this.chamfer
-          ? $t`1本目の線を選択 [距離(D)] <距離 = ${C.d1}, ${C.d2}>:`
-          : $t`1本目の線を選択 [半径(R)] <半径 = ${C.radius}>:`;
+          ? $t`1本目の線・ポリラインの区間を選択 [ポリライン(P)/距離(D)] <距離 = ${C.d1}, ${C.d2}>:`
+          : $t`1本目の線・ポリラインの区間を選択 [ポリライン(P)/半径(R)] <半径 = ${C.radius}>:`;
     }
   }
 
@@ -718,6 +723,11 @@ export class CornerTool extends Tool {
     const u = text.trim().toUpperCase();
     if (this.phase === 'first' && ((u === 'R' && !this.chamfer) || (u === 'D' && this.chamfer))) {
       this.phase = this.chamfer ? 'd1' : 'radius';
+      this.refresh();
+      return true;
+    }
+    if (this.phase === 'first' && u === 'P') {
+      this.phase = 'poly';
       this.refresh();
       return true;
     }
@@ -739,7 +749,7 @@ export class CornerTool extends Tool {
   }
 
   enter(): void {
-    if (this.phase === 'radius' || this.phase === 'd2') this.phase = 'first';
+    if (this.phase === 'radius' || this.phase === 'd2' || this.phase === 'poly') this.phase = 'first';
     else if (this.phase === 'd1') this.phase = 'd2';
     else {
       this.host.setSelection([]);
@@ -749,12 +759,36 @@ export class CornerTool extends Tool {
     this.refresh();
   }
 
+  private finish(): void {
+    this.host.setSelection([]);
+    this.host.endTool();
+  }
+
   point(p: Vec2): void {
-    if (this.phase !== 'first' && this.phase !== 'second') return;
+    if (this.phase !== 'first' && this.phase !== 'second' && this.phase !== 'poly') return;
     const e = this.host.pick(p);
     if (!e) return;
-    if (e.type !== 'line') {
-      this.host.log($t`${this.label}できるのは線（LINE）どうしです`);
+    if (this.phase === 'poly') {
+      if (e.type !== 'polyline') {
+        this.host.log($t`ポリラインを選んでください`);
+        return;
+      }
+      const r = cornerPolylineAll(e, this.spec);
+      if (typeof r === 'string') {
+        this.host.log(r);
+        return;
+      }
+      this.host.commit(this.label, (ed) => ed.replace([[e, r.result]]));
+      this.host.log(
+        this.chamfer
+          ? $t`${r.done} か所の角を面取りしました` + (r.short ? $t`（${r.short} か所は区間が短くてできませんでした）` : '')
+          : $t`${r.done} か所の角を丸めました` + (r.short ? $t`（${r.short} か所は区間が短くてできませんでした）` : ''),
+      );
+      this.finish();
+      return;
+    }
+    if (e.type !== 'line' && e.type !== 'polyline') {
+      this.host.log($t`${this.label}できるのは線・ポリラインです`);
       return;
     }
     if (this.phase === 'first') {
@@ -764,29 +798,19 @@ export class CornerTool extends Tool {
       this.refresh();
       return;
     }
-    if (!this.first || e.id === this.first.e.id) return;
-    const C = CornerTool;
-    const r: CornerResult | string = this.chamfer
-      ? chamferLines(this.first.e, this.first.p, e, p, C.d1, C.d2)
-      : filletLines(this.first.e, this.first.p, e, p, C.radius);
+    if (!this.first) return;
+    if (e.id === this.first.e.id && e.type === 'line') return;
+    const r = cornerAny(this.first.e, this.first.p, e, p, this.spec);
     if (typeof r === 'string') {
       this.host.log(r);
       return;
     }
-    const a = this.first.e;
     this.host.commit(this.label, (ed) => {
-      const pairs: [Entity, Entity][] = [];
-      const gone: Entity[] = [];
-      if (r.a) pairs.push([a, r.a]);
-      else gone.push(a);
-      if (r.b) pairs.push([e, r.b]);
-      else gone.push(e);
-      ed.replace(pairs);
-      ed.remove(...gone);
-      if (r.extra) ed.add(r.extra);
+      if (r.replace.length) ed.replace(r.replace);
+      if (r.remove.length) ed.remove(...r.remove);
+      if (r.add.length) ed.add(...r.add);
     });
-    this.host.setSelection([]);
-    this.host.endTool();
+    this.finish();
   }
 
   wantsPoint(): boolean {
