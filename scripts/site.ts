@@ -12,6 +12,7 @@
  *   adSlotTop / adSlotBottom  紹介ページの広告ユニットの番号。空なら自動広告だけ
  *   adSlotApp     ブラウザ版の右下の広告ユニット（300×250）の番号。空なら出さない
  *   siteUrl・sponsorUrl  お知らせの画面のリンク（src/ui/notice.ts が読む）
+ *   goatcounter   アクセス数を数える GoatCounter の送り先（例 https://名前.goatcounter.com/count）。空なら数えない
  *
  * 使い方: npm run site（できたものの確認は npm run site:preview）
  */
@@ -29,6 +30,7 @@ interface Config {
   adSlotTop: string;
   adSlotBottom: string;
   adSlotApp: string;
+  goatcounter?: string;
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,6 +45,23 @@ if (!/^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(cfg.repo)) {
 const repo = cfg.repo || 'https://github.com/OWNER/originalCAD';
 const client = cfg.adsenseClient.trim();
 if (client && !/^ca-pub-\d+$/.test(client)) throw new Error(`adsenseClient は「ca-pub-数字」の形にしてください: ${client}`);
+const counter = (cfg.goatcounter ?? '').trim();
+if (counter && !/^https:\/\/[a-z0-9-]+\.goatcounter\.com\/count$/.test(counter)) {
+  throw new Error(`goatcounter は「https://名前.goatcounter.com/count」の形にしてください: ${counter}`);
+}
+// アクセス数を数える部品（Cookie を使わない GoatCounter）。紹介ページとブラウザ版に入れる。Windows 版には入れない
+const counterHead = counter
+  ? `<script data-goatcounter="${counter}" async src="https://gc.zgo.at/count.js"></script>`
+  : '';
+const analyticsJa =
+  'このサイトとブラウザ版では、見られたページの数を知るために <a href="https://www.goatcounter.com/" rel="noopener">GoatCounter</a> を使っています。' +
+  'GoatCounter は Cookie を使わず、IP アドレスも保存しません。数えるのは、開かれたページ、どこから来たか、ブラウザの種類、画面の大きさ、おおよその国だけで、一人ひとりを見分けることはしません。' +
+  '開いた図面の中身が送られることはありません。';
+const noAnalyticsJa = '運営者が、アクセス解析のための仕組みを別に入れることはしていません。';
+const analyticsEn =
+  'This site and the browser version use <a href="https://www.goatcounter.com/" rel="noopener">GoatCounter</a> to count page views. ' +
+  'It uses no cookies and does not store IP addresses; it records only the page, referrer, browser, screen size and approximate country. Your drawings are never sent.';
+const noAnalyticsEn = 'No analytics tool is used.';
 
 // 1. ブラウザ版の CAD（相対パスで作り、app/ の下に置く）
 rmSync(out, { recursive: true, force: true });
@@ -68,6 +87,14 @@ if (client && cfg.adSlotApp) {
   writeFileSync(appHtml, after);
 }
 
+// 1c. ブラウザ版のアクセス数
+if (counterHead) {
+  const appHtml = join(out, 'app', 'index.html');
+  const before = readFileSync(appHtml, 'utf8');
+  if (!before.includes('</head>')) throw new Error('ブラウザ版の index.html に </head> がありません');
+  writeFileSync(appHtml, before.replace('</head>', `  ${counterHead}\n  </head>`));
+}
+
 // 2. 紹介ページ
 const adsHead = client ? adsHeadOf(client) : '';
 const adBlock = (slot: string): string =>
@@ -77,6 +104,9 @@ const adBlock = (slot: string): string =>
 for (const page of ['index.html', 'en.html', 'privacy.html']) {
   const html = readFileSync(join(root, 'site', page), 'utf8')
     .replaceAll('{{ADS_HEAD}}', adsHead)
+    .replace('</head>', counterHead ? `  ${counterHead}\n  </head>` : '</head>')
+    .replaceAll('{{ANALYTICS_JA}}', counter ? analyticsJa : noAnalyticsJa)
+    .replaceAll('{{ANALYTICS_EN}}', counter ? analyticsEn : noAnalyticsEn)
     .replaceAll('<!--AD:top-->', adBlock(cfg.adSlotTop))
     .replaceAll('<!--AD:bottom-->', adBlock(cfg.adSlotBottom))
     .replaceAll('{{REPO}}', repo)

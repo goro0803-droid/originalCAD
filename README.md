@@ -403,6 +403,7 @@ npm run site
 - **お知らせ**（`src/ui/notice.ts`）: 起動したときと、閉じてから 30 分ごとに、応援のお願いの画面を出します。ブラウザ版・Windows 版の両方。コマンドの途中・別の画面を開いているとき・操作してから 5 秒以内には出さず、手が止まるのを待ちます。ボタンは「サイトを見る」（`siteUrl`）・「応援する」（`sponsorUrl`。空なら出さない）・「閉じる」
 - Windows 版でリンクを開くのは、アプリ本体の `open_url`（https の URL だけ。Windows 標準の url.dll でふだんのブラウザを開く）
 - 時間で Google の広告を割り込ませるのは AdSense の規約に触れるおそれがあるため、時間で出すのは自前のお知らせだけにしています
+- **アクセス数**: `site/config.json` の `goatcounter`（例 `https://名前.goatcounter.com/count`）を入れると、`npm run site` が紹介ページとブラウザ版に GoatCounter（Cookie を使わないアクセス数の集計）を入れ、プライバシーポリシーの説明も切り替えます。Windows 版には入れません
 
 ## ライセンス
 
