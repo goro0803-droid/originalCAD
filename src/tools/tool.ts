@@ -2,6 +2,7 @@
  * ツール（コマンド）の基本形。
  * 画面クリックやコマンドライン入力を受け取り、図形を作ったり変更したりする。
  */
+import type { AttDefDialogResult, AttDefForm, AttribRow } from '../core/attdef.ts';
 import type { CadDocument } from '../core/document.ts';
 import type { Entity, EntityBase, HatchEntity } from '../core/entities.ts';
 import type { Vec2 } from '../core/geometry.ts';
@@ -52,6 +53,10 @@ export interface Host {
   log(text: string): void;
   endTool(): void;
   undo(): void;
+  /** 属性定義の画面（画面のない試験などでは無い） */
+  attDefDialog?(init: AttDefForm, opts: { editing: boolean; canAlign: boolean }): Promise<AttDefDialogResult | null>;
+  /** 属性の値を入れる画面（画面のない試験などでは無い。そのときは既定値を使う） */
+  attribDialog?(title: string, rows: AttribRow[]): Promise<string[] | null>;
 }
 
 export abstract class Tool {

@@ -9,6 +9,7 @@
  *  - 色は 1〜8 の色か、色の定義（314）。線種は 1〜5、線の太さは 100 段階（最大 2 mm）
  */
 import { aciToRgb } from '../../core/aci.ts';
+import { blockEntities } from '../../core/attdef.ts';
 import { boxValid } from '../../core/bbox.ts';
 import { splinePoints } from '../../core/curves.ts';
 import { key, type CadDocument } from '../../core/document.ts';
@@ -363,7 +364,7 @@ class IgesWriter {
           for (let row = 0; row < Math.max(1, e.rows); row++)
             for (let col = 0; col < Math.max(1, e.cols); col++) {
               const m = insertMatrix(e.p, e.sx, e.sy, e.rotation, blk.base, col * e.colSpacing, row * e.rowSpacing);
-              for (const be of blk.entities) this.emit(transformEntity(be, m), inh, depth + 1);
+              for (const be of blockEntities(blk)) this.emit(transformEntity(be, m), inh, depth + 1);
             }
         }
         for (const a of e.attribs) this.emit(a, inh, depth + 1);

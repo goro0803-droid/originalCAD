@@ -5,6 +5,7 @@
  * 座標は表示リストの原点（origin）からの相対値で持ち、大きな座標値でも表示が揺れないようにする。
  */
 import { aciToCss, nearestAci, rgbToCss } from '../core/aci.ts';
+import { blockEntities } from '../core/attdef.ts';
 import { ellipsePoints, splinePoints } from '../core/curves.ts';
 import { key, type CadDocument } from '../core/document.ts';
 import { BYBLOCK, BYLAYER, LW_BYBLOCK, LW_BYLAYER, LW_DEFAULT, type Entity, type HatchEntity } from '../core/entities.ts';
@@ -460,7 +461,7 @@ class Builder {
                 insertMatrix(e.p, e.sx, e.sy, e.rotation, blk.base, c * e.colSpacing, r * e.rowSpacing),
               );
               const sub = this.child(m, e, ctx, pen, lt);
-              for (const be of blk.entities) this.entity(be, sub);
+              for (const be of blockEntities(blk)) this.entity(be, sub);
             }
           }
         }

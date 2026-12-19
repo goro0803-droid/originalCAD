@@ -38,6 +38,7 @@ import {
   type Mat,
   type Vec2,
 } from './geometry.ts';
+import { blockEntities } from './attdef.ts';
 import { transformEntity } from './transform.ts';
 import { $t } from '../i18n/index.ts';
 
@@ -277,7 +278,7 @@ export function chamferLines(l1: LineEntity, pick1: Vec2, l2: LineEntity, pick2:
 // ---------------------------------------------------------------------------
 
 /** ブロックの中の ByBlock・レイヤー 0 を、ブロック参照のものに置き換える（見た目が変わらないように） */
-function inherit(t: Entity, from: Entity): Entity {
+export function inheritFromInsert(t: Entity, from: Entity): Entity {
   if (t.layer === '0') t.layer = from.layer;
   if (t.color === BYBLOCK) {
     t.color = from.color;
@@ -310,7 +311,7 @@ function explodeBlock(from: Entity, name: string, mats: Mat[], doc: CadDocument)
   const out: Entity[] = [];
   for (const m of mats) {
     if (!isUniform(m)) return $t`縦と横の尺度が違うブロック参照は分解できません`;
-    for (const be of blk.entities) out.push(inherit(cloneEntity(transformEntity(be, m), false), from));
+    for (const be of blockEntities(blk)) out.push(inheritFromInsert(cloneEntity(transformEntity(be, m), false), from));
   }
   return out;
 }
@@ -336,8 +337,13 @@ export function explodeEntity(e: Entity, doc: CadDocument): Entity[] | string {
           mats.push(insertMatrix(e.p, e.sx, e.sy, e.rotation, blk.base, c * e.colSpacing, r * e.rowSpacing));
       const res = explodeBlock(e, e.block, mats, doc);
       if (typeof res === 'string') return res;
-      // 属性は、その値の文字にする
-      for (const a of e.attribs) res.push(cloneEntity(a, false));
+      // 属性は、その値の文字にする（見えない属性は除く）
+      for (const a of e.attribs) {
+        if (a.invisible) continue;
+        const t = cloneEntity(a, false);
+        delete t.tag;
+        res.push(t);
+      }
       return res;
     }
     case 'dimension':

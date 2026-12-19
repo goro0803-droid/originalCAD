@@ -2,6 +2,7 @@
  * オブジェクトスナップ（端点・中点・中心・四半円点・交点・挿入点・点）。
  */
 import { boxContains } from './bbox.ts';
+import { blockEntities } from './attdef.ts';
 import { ellipsePoint } from './curves.ts';
 import type { CadDocument } from './document.ts';
 import type { Entity } from './entities.ts';
@@ -110,7 +111,7 @@ export function snapPoints(e: Entity, doc: CadDocument, m: Mat = IDENTITY, depth
       const blk = doc.getBlock(e.block);
       if (!blk || blk.entities.length > 2000) break;
       const mm = compose(m, insertMatrix(e.p, e.sx, e.sy, e.rotation, blk.base));
-      for (const be of blk.entities) snapPoints(be, doc, mm, depth + 1, out);
+      for (const be of blockEntities(blk)) snapPoints(be, doc, mm, depth + 1, out);
       break;
     }
     case 'dimension': {

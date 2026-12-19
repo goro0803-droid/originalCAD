@@ -140,6 +140,24 @@ export interface TextEntity extends EntityBase {
    */
   vertical?: VerticalKind;
   invisible?: boolean;
+  /**
+   * 属性定義（ATTDEF）のとき。tag がタグ、value が既定値。
+   * そのままの図形としてはタグを表示し、ブロックの中ではブロック参照の属性（attribs）として値を表示する
+   */
+  attdef?: AttDefInfo;
+}
+
+/** 属性のモード（DXF の 70 番と同じ） */
+export const ATT_INVISIBLE = 1;
+export const ATT_CONSTANT = 2;
+export const ATT_VERIFY = 4;
+export const ATT_PRESET = 8;
+
+export interface AttDefInfo {
+  /** 挿入のときに値を聞く文（空ならタグを使う） */
+  prompt: string;
+  /** モード（ATT_INVISIBLE など） */
+  flags: number;
 }
 
 /** 複数行文字。attachment: 1=左上 2=中上 3=右上 4=左中 … 9=右下 */

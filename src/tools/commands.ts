@@ -38,6 +38,7 @@ import {
   StretchTool,
 } from './more2.ts';
 import { LtScaleTool } from './ltscale.ts';
+import { AttDefTool, AttEditTool } from './attdef.ts';
 import type { Host, Tool } from './tool.ts';
 import { $t } from '../i18n/index.ts';
 
@@ -92,6 +93,13 @@ export const COMMANDS: CommandDef[] = [
   { id: 'measure', names: ['ME', 'MEASURE', '計測', 'メジャー'], label: $t`計測（間隔で点を置く）`, run: (h) => new DivideTool(h, true) },
   { id: 'block', names: ['B', 'BLOCK', 'ブロック作成', 'ブロック登録'], label: $t`ブロック作成`, run: (h) => new BlockTool(h) },
   { id: 'insert', names: ['I', 'INSERT', 'DDINSERT', 'ブロック挿入', '挿入'], label: $t`ブロック挿入`, run: (h) => new InsertTool(h) },
+  { id: 'attdef', names: ['ATT', 'ATTDEF', 'DDATTDEF', '属性定義', '属性の定義'], label: $t`属性定義`, run: (h) => new AttDefTool(h) },
+  {
+    id: 'attedit',
+    names: ['ATE', 'ATTEDIT', 'EATTEDIT', 'DDATTE', '属性編集', '属性の編集'],
+    label: $t`属性の編集`,
+    run: (h) => new AttEditTool(h),
+  },
   { id: 'hatch', names: ['H', 'BH', 'HATCH', 'BHATCH', 'ハッチング', 'ハッチ'], label: $t`ハッチング`, run: (h) => h.hatch() },
   { id: 'xattach', names: ['XA', 'XATTACH', '外部参照アタッチ', 'アタッチ'], label: $t`外部参照のアタッチ`, run: (h) => h.attachXref() },
   { id: 'xref', names: ['XR', 'XREF', 'IMAGE', '外部参照', '外部参照管理'], label: $t`外部参照`, run: (h) => h.xrefManager() },

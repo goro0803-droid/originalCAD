@@ -4,6 +4,7 @@
  * ブロック参照は中身を展開し、変換行列を掛けた位置で返す。
  */
 import { boxAddPoint, emptyBox, boxValid, type BBox } from './bbox.ts';
+import { blockEntities } from './attdef.ts';
 import { ellipsePoints, splinePoints } from './curves.ts';
 import type { CadDocument } from './document.ts';
 import type { Entity } from './entities.ts';
@@ -114,7 +115,7 @@ export function entityPrims(e: Entity, doc: CadDocument, m: Mat = IDENTITY, dept
         for (let r = 0; r < Math.max(1, e.rows); r++) {
           for (let c = 0; c < Math.max(1, e.cols); c++) {
             const mm = compose(m, insertMatrix(e.p, e.sx, e.sy, e.rotation, blk.base, c * e.colSpacing, r * e.rowSpacing));
-            for (const be of blk.entities) entityPrims(be, doc, mm, depth + 1, out);
+            for (const be of blockEntities(blk)) entityPrims(be, doc, mm, depth + 1, out);
           }
         }
       }

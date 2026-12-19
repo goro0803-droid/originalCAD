@@ -1,6 +1,6 @@
 [package]
 name = "original-cad"
-version = "0.35.0"
+version = "0.36.0"
 description = "2D CAD（DXF・DWG・JWW・SXF）の Windows アプリ版"
 license = "GPL-3.0-or-later"
 edition = "2021"

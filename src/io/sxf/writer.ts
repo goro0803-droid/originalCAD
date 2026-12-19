@@ -11,6 +11,7 @@
  *   点 → 点マーカ、角度寸法などの寸法 → 線・文字に分解
  */
 import { aciToRgb } from '../../core/aci.ts';
+import { blockEntities } from '../../core/attdef.ts';
 import { boxValid } from '../../core/bbox.ts';
 import { splinePoints } from '../../core/curves.ts';
 import { key, type CadDocument } from '../../core/document.ts';
@@ -607,7 +608,7 @@ class SxfBuilder {
             // 反転・負の尺度は SXF の複合図形配置で表せないので、分解する
             this.count.mirrored++;
             const m = insertMatrix(at, e.sx, e.sy, e.rotation, blk.base);
-            for (const be of blk.entities) this.emit(transformEntity(be, m), t, inh);
+            for (const be of blockEntities(blk)) this.emit(transformEntity(be, m), t, inh);
           }
         }
       }
@@ -626,7 +627,7 @@ class SxfBuilder {
     if (!blk) return undefined;
     this.building.add(k);
     const t: Target = { items: [], dx: -blk.base.x, dy: -blk.base.y, perPaper: this.layout.scale };
-    for (const e of blk.entities) this.emit(e, t);
+    for (const e of blockEntities(blk)) this.emit(e, t);
     this.building.delete(k);
     let name = blk.name.replace(/[\\'"]/g, '_') || 'block';
     for (let i = 2; this.d.sfigs.some((s) => s.name === name); i++) name = `${blk.name}(${i})`;

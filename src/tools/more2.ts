@@ -25,6 +25,7 @@ import {
 } from '../core/modify2.ts';
 import { entitiesBBox } from '../core/prims.ts';
 import { transformEntity } from '../core/transform.ts';
+import { askedAttDefs, attDefsOf, makeAttribs, promptOf } from '../core/attdef.ts';
 import { parseNumber } from './input.ts';
 import { num, SelectFirstTool } from './more.ts';
 import { Tool, type Host } from './tool.ts';
@@ -539,6 +540,8 @@ export class BlockTool extends Tool {
     }
     const blk: BlockDef = { name: this.name, base: this.basePt!, flags: 0, entities: sel.map(forBlock) };
     const ins: InsertEntity = { ...insertOf(this.host, this.name, this.basePt!, 1, 0), layer: sel[0].layer };
+    // 属性定義があれば、置き換えたブロック参照には既定値の属性を付ける
+    ins.attribs = makeAttribs(this.host.doc, ins, undefined, blk);
     this.host.commit($t`ブロック作成`, (ed) => {
       ed.setBlock(this.name, blk);
       ed.remove(...sel);
@@ -575,7 +578,15 @@ export class InsertTool extends Tool {
   private static scale = 1;
   private static rotation = 0;
   private mode: 'point' | 'scale' | 'rotation' = 'point';
+  /** 属性の値を入れる画面を開いている */
+  private busy = false;
+  /** 打ち切られた（別のコマンドなど）。画面を閉じたあとに挿入しない */
+  private gone = false;
   acceptsSpace = true;
+
+  abandon(): void {
+    this.gone = true;
+  }
 
   start(): void {
     const list = userBlocks(this.host.doc);
@@ -634,14 +645,45 @@ export class InsertTool extends Tool {
   }
 
   point(p: Vec2): void {
-    if (!this.block || this.mode !== 'point') return;
-    const e = insertOf(this.host, this.block, p, InsertTool.scale, InsertTool.rotation);
-    this.host.commit($t`ブロック挿入`, (ed) => ed.add(e));
-    this.host.lastPoint = p;
+    if (!this.block || this.mode !== 'point' || this.busy) return;
+    const block = this.block;
+    const e = insertOf(this.host, block, p, InsertTool.scale, InsertTool.rotation);
+    const put = (): void => {
+      this.host.commit($t`ブロック挿入`, (ed) => ed.add(e));
+      this.host.lastPoint = p;
+    };
+    const defs = attDefsOf(this.host.doc, block);
+    const asked = askedAttDefs(defs);
+    if (!asked.length || !this.host.attribDialog) {
+      // 属性がない・聞く属性がない（プリセット・画面なし）ときは既定値
+      e.attribs = makeAttribs(this.host.doc, e);
+      put();
+      return;
+    }
+    this.busy = true;
+    void this.host
+      .attribDialog(
+        $t`属性の値（ブロック「${block}」）`,
+        asked.map((d) => ({ tag: d.tag ?? '', prompt: promptOf(d), value: d.value })),
+      )
+      .then((vals) => {
+        this.busy = false;
+        if (this.gone) return;
+        if (!vals) {
+          this.host.log($t`挿入を取り消しました`);
+          return;
+        }
+        const byId = new Map(asked.map((d, i) => [d.id, vals[i]]));
+        e.attribs = makeAttribs(this.host.doc, e, (d) => byId.get(d.id));
+        put();
+      });
   }
 
   preview(p: Vec2): Entity[] {
-    return this.block && this.mode === 'point' ? [insertOf(this.host, this.block, p, InsertTool.scale, InsertTool.rotation)] : [];
+    if (!this.block || this.mode !== 'point' || this.busy) return [];
+    const e = insertOf(this.host, this.block, p, InsertTool.scale, InsertTool.rotation);
+    e.attribs = makeAttribs(this.host.doc, e);
+    return [e];
   }
 
   enter(): void {

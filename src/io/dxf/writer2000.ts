@@ -760,7 +760,7 @@ class Dxf2000Writer {
     }
   }
 
-  private text(t: TextEntity, owner: string, paper: boolean, type: 'TEXT' | 'ATTRIB' = 'TEXT'): string {
+  private text(t: TextEntity, owner: string, paper: boolean, type: 'TEXT' | 'ATTRIB' | 'ATTDEF' = 'TEXT'): string {
     const h = this.common(type, t, owner, paper);
     this.g(100, 'AcDbText');
     this.xyz(10, t.p);
@@ -775,6 +775,12 @@ class Dxf2000Writer {
     if (type === 'TEXT') {
       this.g(100, 'AcDbText');
       if (t.vAlign) this.gi(73, t.vAlign);
+    } else if (type === 'ATTDEF') {
+      this.g(100, 'AcDbAttributeDefinition');
+      this.g(3, t.attdef?.prompt ?? '');
+      this.g(2, t.tag || 'TAG');
+      this.gi(70, t.attdef?.flags ?? 0);
+      if (t.vAlign) this.gi(74, t.vAlign);
     } else {
       this.g(100, 'AcDbAttribute');
       this.g(2, t.tag || 'TAG');
@@ -869,7 +875,8 @@ class Dxf2000Writer {
         break;
       }
       case 'text':
-        if (e.vertical) {
+        if (e.attdef) this.text(e, owner, paper, 'ATTDEF');
+        else if (e.vertical) {
           // 縦書き: 1 文字ずつの文字にする（どの CAD でも縦に見える）
           for (const gl of glyphRuns(e)) {
             this.text(

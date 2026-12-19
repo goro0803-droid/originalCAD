@@ -8,6 +8,7 @@
  *  - ブロック参照・寸法は中の図形に分ける。ポリラインの円弧・スプライン・複数行文字・ハッチングは、DGN の要素に置き換える
  */
 import { aciToRgb } from '../../core/aci.ts';
+import { blockEntities } from '../../core/attdef.ts';
 import { boxValid } from '../../core/bbox.ts';
 import { splinePoints } from '../../core/curves.ts';
 import { key, type CadDocument } from '../../core/document.ts';
@@ -544,7 +545,7 @@ class DgnWriter {
           for (let r = 0; r < Math.max(1, e.rows); r++)
             for (let c = 0; c < Math.max(1, e.cols); c++) {
               const m = insertMatrix(e.p, e.sx, e.sy, e.rotation, blk.base, c * e.colSpacing, r * e.rowSpacing);
-              for (const be of blk.entities) this.emit(transformEntity(be, m), inh, depth + 1);
+              for (const be of blockEntities(blk)) this.emit(transformEntity(be, m), inh, depth + 1);
             }
         }
         for (const a of e.attribs) this.emit(a, inh, depth + 1);

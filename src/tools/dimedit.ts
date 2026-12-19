@@ -12,6 +12,8 @@ import {
 } from '../core/dimension.ts';
 import type { DimensionEntity, Entity, HatchEntity } from '../core/entities.ts';
 import type { Vec2 } from '../core/geometry.ts';
+import { isAttDef } from '../core/attdef.ts';
+import { editAttDef } from './attdef.ts';
 import { previewOf } from './dimension.ts';
 import { SelectFirstTool } from './more.ts';
 import { Tool, type Host } from './tool.ts';
@@ -66,6 +68,13 @@ export class TextEditTool extends Tool {
     if (!e) return;
     if (!isEditable(e)) {
       this.host.log($t`文字・複数行文字・寸法を選んでください`);
+      return;
+    }
+    if (isAttDef(e)) {
+      // 属性定義は画面で直す（タグ・プロンプト・既定値・モード）
+      this.host.setSelection([e.id]);
+      void editAttDef(this.host, e);
+      this.next();
       return;
     }
     this.setTarget(e);

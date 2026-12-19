@@ -102,7 +102,8 @@ const V_BASE: TextBaseline[] = ['alphabetic', 'bottom', 'middle', 'top'];
 
 export function textRuns(e: TextEntity | MTextEntity, measure: Measure = estimateWidth): TextRun[] {
   if (e.type === 'text') {
-    const value = textSpecials(e.value);
+    // 属性定義は、そのままではタグを表示する（AutoCAD と同じ）
+    const value = textSpecials(e.attdef ? (e.tag ?? '') : e.value);
     const common = { h: e.height, wf: e.widthFactor || 1, oblique: e.oblique, value, ...(e.vertical ? { vertical: e.vertical } : {}) };
     if (e.vertical === 'style') {
       // 縦に積む文字: 挿入点から rotation の向きの下へ、字の列の中心を挿入点に合わせる

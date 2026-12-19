@@ -425,6 +425,10 @@ class R12Writer {
     if (type === 'ATTRIB') {
       this.g(2, t.tag || 'TAG');
       this.gi(70, t.invisible ? 1 : 0);
+    } else if (type === 'ATTDEF') {
+      this.g(3, t.attdef?.prompt ?? '');
+      this.g(2, t.tag || 'TAG');
+      this.gi(70, t.attdef?.flags ?? 0);
     }
     if (t.rotation) this.g(50, deg(t.rotation));
     if (t.widthFactor !== 1) this.g(41, t.widthFactor);
@@ -432,7 +436,7 @@ class R12Writer {
     this.g(7, 'STANDARD');
     if (t.hAlign) this.gi(72, t.hAlign);
     if ((t.hAlign || t.vAlign) && t.p2) this.xy(11, t.p2);
-    if (t.vAlign) this.gi(type === 'ATTRIB' ? 74 : 73, t.vAlign);
+    if (t.vAlign) this.gi(type === 'TEXT' ? 73 : 74, t.vAlign);
   }
 
   private entity(e: Entity): void {
@@ -468,7 +472,8 @@ class R12Writer {
         this.polyline(e, splinePoints(e), e.closed);
         break;
       case 'text':
-        if (e.vertical) {
+        if (e.attdef) this.text(e, 'ATTDEF');
+        else if (e.vertical) {
           // 縦書き: R12 では TrueType の縦書きを確実に伝えられないので、1 文字ずつの文字にする（どの CAD でも縦に見える）
           for (const g of glyphRuns(e)) {
             this.text({

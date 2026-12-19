@@ -501,7 +501,8 @@ describe('DWG・DXF から JWW へ', () => {
     const texts = ofType(back.doc.entities, 'text').map((t) => t.value);
     const orig = ofType(model, 'text')
       .filter((t) => !t.invisible)
-      .map((t) => textSpecials(t.value));
+      // 属性定義は、画面と同じくタグを書く
+      .map((t) => textSpecials(t.attdef ? (t.tag ?? '') : t.value));
     expect(orig.length).toBeGreaterThan(0);
     expect(texts).toEqual(expect.arrayContaining(orig));
     expect(ofType(back.doc.entities, 'insert').length).toBe(ofType(model, 'insert').length);

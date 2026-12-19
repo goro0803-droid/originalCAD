@@ -89,6 +89,9 @@ import { suggestJwwLayout } from '../io/jww/writer.ts';
 import { $t, currentLang, rememberReopen, saveLang } from '../i18n/index.ts';
 import { openOptionsDialog } from './optionsDialog.ts';
 import { openLinetypeManager } from './linetypeDialog.ts';
+import { openAttDefDialog, openAttribDialog } from './attDialog.ts';
+import { isAttDef, type AttDefDialogResult, type AttDefForm, type AttribRow } from '../core/attdef.ts';
+import { editAttDef, editInsertAttribs } from '../tools/attdef.ts';
 
 export interface AppElements {
   canvas: HTMLCanvasElement;
@@ -448,11 +451,33 @@ export class App implements CommandHost {
     this.log($t`${now.length} 個のハッチングを変えました`);
   }
 
-  /** 図形をダブルクリックしたときの編集（文字・寸法値・ハッチング） */
+  async attDefDialog(init: AttDefForm, opts: { editing: boolean; canAlign: boolean }): Promise<AttDefDialogResult | null> {
+    const r = await openAttDefDialog(init, opts);
+    this.focusCommand();
+    return r;
+  }
+
+  async attribDialog(title: string, rows: AttribRow[]): Promise<string[] | null> {
+    const r = await openAttribDialog(title, rows);
+    this.focusCommand();
+    return r;
+  }
+
+  /** 図形をダブルクリックしたときの編集（文字・寸法値・ハッチング・属性定義・ブロック参照の属性） */
   private editByDoubleClick(p: Vec2): void {
     if (this.tool) return;
     const e = this.pick(p);
     if (!e) return;
+    if (isAttDef(e)) {
+      this.setSelection([e.id]);
+      void editAttDef(this, e).then(() => this.requestRender());
+      return;
+    }
+    if (e.type === 'insert' && e.attribs.length) {
+      this.setSelection([e.id]);
+      void editInsertAttribs(this, e).then(() => this.requestRender());
+      return;
+    }
     if (e.type === 'text' || e.type === 'mtext' || e.type === 'dimension') {
       const t = new TextEditTool(this, e, true);
       this.tool = t;

@@ -12,6 +12,7 @@
 import type {
   Dwg3dFaceEntity,
   DwgArcEntity,
+  DwgAttdefEntity,
   DwgAttribEntity,
   DwgBlockRecordTableEntry,
   DwgCircleEntity,
@@ -98,7 +99,7 @@ interface XY {
 }
 
 /** 表示しない（または他の図形の一部として読む）図形 */
-const IGNORED = new Set(['ATTDEF', 'ATTRIB', 'SEQEND', 'VERTEX', 'VERTEX_2D', 'VERTEX_3D', 'ENDBLK']);
+const IGNORED = new Set(['ATTRIB', 'SEQEND', 'VERTEX', 'VERTEX_2D', 'VERTEX_3D', 'ENDBLK']);
 
 const xy = (p: XY | undefined | null): Vec2 => ({ x: p?.x ?? 0, y: p?.y ?? 0 });
 const str = (s: string | undefined | null): string => decodeDxfString(s ?? '');
@@ -417,6 +418,15 @@ class DwgConverter {
       }
       case 'TEXT':
         return this.text(e as unknown as DwgTextBase, b, flip);
+      case 'ATTDEF': {
+        // 属性定義: text.text = 既定値、tag = タグ、prompt = プロンプト、flags = モード
+        const x = e as DwgAttdefEntity;
+        if (!x.text) return null;
+        const t = this.text(x.text, b, flip, x as unknown as DwgAttribEntity);
+        delete t.invisible;
+        t.attdef = { prompt: str(x.prompt), flags: x.flags ?? 0 };
+        return t;
+      }
       case 'MTEXT': {
         const x = e as DwgMTextEntity;
         const d = x.direction;

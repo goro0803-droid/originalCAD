@@ -11,6 +11,31 @@ import { codePageToEncoding } from '../encoding.ts';
 import { convertDwgDatabase, type DwgPlotStyles, type ExtraEntity } from './convert.ts';
 import { $t } from '../../i18n/index.ts';
 
+type DynGet = (entity: unknown, name: string) => unknown;
+
+/**
+ * LibreDWG（libredwg-web）の変換で、属性定義（ATTDEF）の既定値が抜ける不具合を避ける。
+ * 変換は既定値（default_value）を読んだあと、文字の共通部分で text_value（属性定義にはない）を読み直して空にしてしまう。
+ * 変換している間だけ、同じ図形の text_value が空なら、直前に読んだ default_value を返す
+ */
+export function withAttdefDefaults<T>(lib: LibreDwgEx, fn: () => T): T {
+  const target = lib as unknown as { dwg_dynapi_entity_data: DynGet };
+  const orig = target.dwg_dynapi_entity_data;
+  let last: { entity: unknown; value: unknown } | null = null;
+  target.dwg_dynapi_entity_data = function (this: unknown, entity: unknown, name: string): unknown {
+    const v = orig.call(this, entity, name);
+    if (name === 'default_value') last = { entity, value: v };
+    else if (name === 'text_value' && last && last.entity === entity && (v === undefined || v === null || v === '')) return last.value;
+    return v;
+  };
+  try {
+    return fn();
+  } finally {
+    delete (target as Partial<typeof target>).dwg_dynapi_entity_data;
+    if (target.dwg_dynapi_entity_data !== orig) target.dwg_dynapi_entity_data = orig;
+  }
+}
+
 /** LibreDWG のエラー番号（128 以上は「続行できない」重大なエラー） */
 const ERR_CRITICAL = 128;
 const ERR_OUTOFMEM = 8192;
@@ -75,7 +100,7 @@ export function readDwg(lib: LibreDwgEx, bytes: Uint8Array, fileName: string): {
     const cpName = (DwgCodePage[cpNum] ?? '').replace(/^CP_/, '');
     // 2007 以降の DWG は文字列を UTF-16 で持つ。それより前はコードページ（日本語は ANSI_932 = Shift_JIS）
     const encoding = acadVer >= 'AC1021' ? 'utf-16' : (codePageToEncoding(cpName) ?? (cpName || $t`不明`));
-    const { database, stats } = lib.convertEx(res.data);
+    const { database, stats } = withAttdefDefaults(lib, () => lib.convertEx(res.data));
     if (stats?.unknownEntityCount) warnings.push($t`種類が分からない図形 ${stats.unknownEntityCount} 個を読み飛ばしました`);
     let extraEntities: ExtraEntity[] = [];
     try {

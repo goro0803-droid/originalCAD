@@ -164,7 +164,7 @@ export function readDxf(
 /** 印刷スタイル名がまだハンドルのままであることを示す印 */
 const PS_HANDLE = '\u0000handle:';
 
-const IGNORED = new Set(['SEQEND', 'ATTDEF', 'VERTEX', 'ENDBLK']);
+const IGNORED = new Set(['SEQEND', 'VERTEX', 'ENDBLK']);
 
 /** DXF の LAYOUT オブジェクトから読んだもの */
 interface RawLayout {
@@ -713,6 +713,13 @@ class DxfParser {
       }
       case 'TEXT':
         return this.text(rec, b, fx);
+      case 'ATTDEF': {
+        // 属性定義: 1 = 既定値、2 = タグ、3 = プロンプト、70 = モード
+        const t = this.text(rec, b, fx, true);
+        delete t.invisible;
+        t.attdef = { prompt: decodeDxfString(rec.raw(3)), flags: rec.int(70) };
+        return t;
+      }
       case 'MTEXT': {
         let value = '';
         for (const p of rec.pairs) if (p.code === 3) value += p.value;

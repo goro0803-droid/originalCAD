@@ -13,6 +13,7 @@
  *   AutoCAD の寸法 → 線・文字などに分解（このソフトで JWW から読んだ寸法は JWW の寸法に戻す）
  */
 import { aciToRgb } from '../../core/aci.ts';
+import { blockEntities } from '../../core/attdef.ts';
 import { boxValid } from '../../core/bbox.ts';
 import { ellipseSweep, splinePoints } from '../../core/curves.ts';
 import { key, type CadDocument } from '../../core/document.ts';
@@ -743,7 +744,7 @@ class JwwBuilder {
     const blk = this.doc.getBlock(name)!;
     this.blockNumbers.set(k, -1);
     const ctx: Ctx = { top: false, ox: blk.base.x, oy: blk.base.y, out: [] };
-    for (const e of blk.entities) this.emit(e, ctx);
+    for (const e of blockEntities(blk)) this.emit(e, ctx);
     const number = this.blocks.length + 1;
     this.blocks.push({
       base: { group: 0, penStyle: 1, penColor: 1, penWidth: 0, layer: 0, gLayer: 0, flag: 0 },

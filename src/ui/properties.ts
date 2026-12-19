@@ -8,6 +8,7 @@ import { key } from '../core/document.ts';
 import { measuredTextOf, setDimText } from '../core/dimension.ts';
 import { isXrefDependent, XREF_STATUS_LABEL, xrefInfoOf } from '../core/xref.ts';
 import { fitViewport, parseScale, scaleText, STANDARD_VP_SCALES, viewportScaleDenom, withScale } from '../core/layout.ts';
+import { editInsertAttribs } from '../tools/attdef.ts';
 import { $t } from '../i18n/index.ts';
 
 const MIXED = '__mixed__';
@@ -104,10 +105,28 @@ export class PropertiesPanel {
         info($t`閉じる`, e.closed ? $t`はい` : $t`いいえ`);
         break;
       case 'text': {
+        if (e.attdef) {
+          // 属性定義: タグ・プロンプト・既定値
+          info($t`種類`, $t`属性定義`);
+          const tag = document.createElement('input');
+          tag.value = e.tag ?? '';
+          tag.addEventListener('change', () => {
+            const v = tag.value.trim().toUpperCase();
+            if (v && !/\s/.test(v)) this.change($t`属性定義の編集`, (x) => ({ ...x, tag: v }) as Entity);
+            else tag.value = e.tag ?? '';
+          });
+          body.appendChild(this.row($t`タグ`, tag));
+          const pr = document.createElement('input');
+          pr.value = e.attdef.prompt;
+          pr.addEventListener('change', () =>
+            this.change($t`属性定義の編集`, (x) => (x.type === 'text' && x.attdef ? { ...x, attdef: { ...x.attdef, prompt: pr.value } } : x)),
+          );
+          body.appendChild(this.row($t`プロンプト`, pr));
+        }
         const t = document.createElement('input');
         t.value = e.value;
         t.addEventListener('change', () => this.change($t`文字変更`, (x) => ({ ...x, value: t.value }) as Entity));
-        body.appendChild(this.row($t`文字列`, t));
+        body.appendChild(this.row(e.attdef ? $t`既定値` : $t`文字列`, t));
         body.appendChild(
           this.row($t`高さ`, this.numInput(e.height, (v) => v > 0 && this.change($t`文字高さ変更`, (x) => ({ ...x, height: v }) as Entity))),
         );
@@ -140,7 +159,14 @@ export class PropertiesPanel {
         info($t`挿入点`, pt(e.p));
         info($t`尺度`, `${n(e.sx)} × ${n(e.sy)}`);
         info($t`回転`, `${n(normAngle(e.rotation) / DEG)}°`);
-        if (e.attribs.length) info($t`属性`, e.attribs.map((a) => `${a.tag}=${a.value}`).join(' / '));
+        if (e.attribs.length) {
+          info($t`属性`, e.attribs.map((a) => `${a.tag}=${a.value}`).join(' / '));
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = $t`属性の編集…`;
+          b.addEventListener('click', () => void editInsertAttribs(this.app, e));
+          body.appendChild(b);
+        }
         break;
       }
       case 'dimension':
