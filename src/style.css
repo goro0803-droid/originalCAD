@@ -281,6 +281,57 @@ html[lang='en'] #main:has(#ad-slot:not([hidden])) {
   white-space: nowrap;
   padding: 2px 0;
 }
+.layer-lw {
+  flex: none;
+  min-width: 3.4em;
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  text-align: right;
+}
+.layer-lw:hover {
+  border-color: var(--border);
+  color: var(--text);
+}
+/* 線の太さを選ぶ画面 */
+.dlg.dlg-lweight {
+  width: min(320px, calc(100vw - 32px));
+}
+.lweight-list {
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 0;
+  outline: none;
+}
+.lweight-list:focus-visible {
+  border-color: var(--accent, #5aa9ff);
+}
+.lweight-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.lweight-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.lweight-row.on {
+  background: rgba(90, 169, 255, 0.25);
+}
+.lweight-bar {
+  flex: none;
+  width: 110px;
+  background: currentColor;
+}
+.lweight-label {
+  font-variant-numeric: tabular-nums;
+}
 .layer-count {
   color: var(--muted);
   font-size: 11px;

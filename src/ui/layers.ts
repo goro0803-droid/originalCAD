@@ -1,6 +1,7 @@
 /** レイヤー一覧パネル */
 import { aciToCss, rgbToCss } from '../core/aci.ts';
 import type { App } from './app.ts';
+import { lineweightLabel, openLineweightDialog } from './lineweightDialog.ts';
 import { $t } from '../i18n/index.ts';
 
 export class LayersPanel {
@@ -75,11 +76,21 @@ export class LayersPanel {
         this.app.focusCommand();
       });
 
+      // 線の太さ（AutoCAD の画層プロパティ管理の「線の太さ」の列）
+      const lwText = L.lineWeight !== undefined && L.lineWeight >= 0 ? (L.lineWeight / 100).toFixed(2) : $t`既定`;
+      const lw = button(lwText, $t`線の太さ ${lineweightLabel(L.lineWeight)}（クリックで変更）`, () => {
+        void openLineweightDialog($t`線の太さ（レイヤー「${L.name}」）`, L.lineWeight).then((v) => {
+          if (v !== null && v !== (L.lineWeight ?? -3)) this.app.updateLayer(L.name, { lineWeight: v < 0 ? undefined : v });
+          this.app.focusCommand();
+        });
+      });
+      lw.className = 'layer-lw';
+
       const cnt = document.createElement('span');
       cnt.className = 'layer-count';
       cnt.textContent = String(counts.get(L.name.toUpperCase()) ?? 0);
 
-      row.append(eye, lock, sw, name, cnt);
+      row.append(eye, lock, sw, name, lw, cnt);
       list.appendChild(row);
     }
     el.appendChild(list);

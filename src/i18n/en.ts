@@ -1321,4 +1321,10 @@ export const EN: Record<string, string> = {
   "線の太さの表示の切り替え": "Toggle lineweight display",
   "線の太さの表示: {}": "Lineweight display: {0}",
   "線の太さを画面に表示（LWDISPLAY）": "Show lineweights on screen (LWDISPLAY)",
+
+  // ---- 0.30.0: レイヤーの線の太さを変える画面
+  "線の太さ {}（クリックで変更）": "Lineweight {0} (click to change)",
+  "線の太さ（レイヤー「{}」）": "Lineweight (layer \"{0}\")",
+  "元の値: {}　新しい値: {}": "Original: {0}   New: {1}",
+  "既定（0.25 mm）": "Default (0.25 mm)",
 };

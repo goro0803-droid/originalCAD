@@ -32,3 +32,18 @@ describe('画面での線の太さの表示（LWDISPLAY）', () => {
     expect(readDxf(writeDxf2000(doc)).doc.header.lwDisplay).toBe(true);
   });
 });
+
+describe('線の太さを選ぶ画面の部品', async () => {
+  const { lineweightLabel, sampleHeightPx } = await import('../src/ui/lineweightDialog.ts');
+  it('既定・負の値は「既定」、ほかは mm で 2 桁', () => {
+    expect(lineweightLabel(undefined)).toBe('既定');
+    expect(lineweightLabel(-3)).toBe('既定');
+    expect(lineweightLabel(0)).toBe('0.00 mm');
+    expect(lineweightLabel(53)).toBe('0.53 mm');
+  });
+  it('見本の線は 1 ピクセル以上で、太さに応じて高くなる', () => {
+    expect(sampleHeightPx(0)).toBe(1);
+    expect(sampleHeightPx(50)).toBe(2);
+    expect(sampleHeightPx(211)).toBe(8);
+  });
+});
