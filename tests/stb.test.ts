@@ -130,7 +130,8 @@ describe('名前の印刷スタイル表（STB）', () => {
   it('DXF: 名前の印刷スタイルの図面と分かり、レイヤー・図形・ブロックの中の印刷スタイル名を読む', () => {
     const { doc } = readDxf(DXF);
     expect(doc.header.namedPlotStyles).toBe(true);
-    expect(doc.getLayer('0')!.plotStyle).toBe('Normal');
+    // レイヤーの Normal は既定（指定なし）と同じなので、名前としては残さない
+    expect(doc.getLayer('0')!.plotStyle).toBeUndefined();
     expect(doc.getLayer('WALL')!.plotStyle).toBe('太線');
     expect(doc.entities.map((e) => e.plotStyle)).toEqual([undefined, undefined, 'Thin', '太線', '未定義']);
     expect(doc.getBlock('B1')!.entities[0].plotStyle).toBe('BYBLOCK');

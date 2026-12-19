@@ -10,6 +10,7 @@ import { defaultPlotSettings, layoutPlot, MONO_METRICS, recordDrawing, type Glyp
 import type { PlotStyleTable } from '../plot/ctb.ts';
 import type { TrueTypeFont } from '../plot/truetype.ts';
 import { writeDxfR12 } from './dxf/writer.ts';
+import { dxf2000Notes, writeDxf2000 } from './dxf/writer2000.ts';
 import { writeDgn } from './dgn/writer.ts';
 import { writeIges } from './iges/writer.ts';
 import { openCadFile } from './formats.ts';
@@ -18,10 +19,11 @@ import { writeJww } from './jww/writer.ts';
 import { writeSxf, writeSxfZip } from './sxf/index.ts';
 import { $t } from '../i18n/index.ts';
 
-export type BatchTarget = 'dxf' | 'jww' | 'jws' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'pdf' | 'svg' | 'hpgl' | 'dgn' | 'iges';
+export type BatchTarget = 'dxf' | 'dxf2007' | 'jww' | 'jws' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'pdf' | 'svg' | 'hpgl' | 'dgn' | 'iges';
 
 export const BATCH_TARGETS: { id: BatchTarget; label: string; ext: string }[] = [
   { id: 'dxf', label: $t`DXF R12（Shift_JIS）`, ext: 'dxf' },
+  { id: 'dxf2007', label: $t`DXF 2007（UTF-8・線の太さ・レイアウトも残す）`, ext: 'dxf' },
   { id: 'jww', label: $t`JWW（Jw_cad）`, ext: 'jww' },
   { id: 'jws', label: $t`JWS（Jw_cad の図形）`, ext: 'jws' },
   { id: 'sfc', label: $t`SFC（SXF）`, ext: 'sfc' },
@@ -85,6 +87,9 @@ export async function convertDrawing(
     switch (target.id) {
       case 'dxf':
         out.push({ target: 'dxf', ext: 'dxf', bytes: writeDxfR12(doc, { encoding: 'shift_jis' }), warnings: [] });
+        break;
+      case 'dxf2007':
+        out.push({ target: 'dxf2007', ext: 'dxf', bytes: writeDxf2000(doc, { version: 'AC1021' }), warnings: dxf2000Notes(doc) });
         break;
       case 'jww': {
         const r = writeJww(doc, { paperSize: opts.jwwPaper });

@@ -399,7 +399,8 @@ class DxfParser {
     for (const [name, h] of this.dictionaries.get(dictHandle ?? '') ?? []) names.set(h, name);
     for (const { target, handle } of this.plotStyleRefs) {
       const name = names.get(handle);
-      if (name) target.plotStyle = name;
+      // 「Normal」はレイヤーの既定（指定なしと同じ）。AutoCAD はすべてのレイヤーに書くので、名前としては残さない
+      if (name && key(name) !== 'NORMAL') target.plotStyle = name;
     }
     const fix = (list: Entity[]): void => {
       for (const e of list) {

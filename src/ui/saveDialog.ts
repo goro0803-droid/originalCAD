@@ -10,6 +10,7 @@ import { PAPER_SIZES, paperOf, STANDARD_SCALES } from '../io/jww/common.ts';
 import { suggestJwwLayout } from '../io/jww/writer.ts';
 import { suggestSxfLayout } from '../io/sxf/index.ts';
 import { xrefBlocks } from '../core/xref.ts';
+import { DEFAULT_DXF_VERSION, DXF_VERSIONS, dxfVersionFor, type DxfVersion } from '../io/dxf/writer2000.ts';
 import { $t } from '../i18n/index.ts';
 
 export interface SaveChoice {
@@ -19,6 +20,7 @@ export interface SaveChoice {
 
 /** 形式ごとの短い説明 */
 const FORMAT_NOTES: Record<SaveFormat['id'], string> = {
+  'dxf-new': $t`AutoCAD・IJCAD などで開けます。版は下の「DXF の設定」で選べます`,
   'dxf-r12-sjis': $t`AutoCAD・IJCAD など、ほとんどの CAD で開けます`,
   jww: $t`Jw_cad（Ver.6 以降）で開けます`,
   jws: $t`Jw_cad の図形ファイル。Jw_cad の「図形」コマンドで読み込んで配置できます`,
@@ -42,14 +44,16 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 
 /**
  * 保存ダイアログを開き、選んだ形式と設定を返す（キャンセル時は null）。
- * 最初に選ばれている形式は、JWW から開いた図面なら JWW、SXF から開いた図面なら SFC か P21、それ以外は先頭（DXF）。
+ * 最初に選ばれている形式は、JWW から開いた図面なら JWW、SXF から開いた図面なら SFC か P21、
+ * 2000 以降の DXF・DWG から開いた図面なら DXF 2000 以降（元と同じ版）、それ以外は DXF R12。
  */
 export function chooseSaveFormat(doc: CadDocument, formats: SaveFormat[]): Promise<SaveChoice | null> {
   const fromJww = doc.sourceExtras.jwwHeader !== undefined;
   const fromSxf = doc.sourceExtras.sxf !== undefined;
   const ext = /\.([^.\\/]+)$/.exec(doc.fileName)?.[1].toLowerCase() ?? '';
   const byExt: Partial<Record<string, SaveFormat['id']>> = { jww: 'jww', jws: 'jws', sfc: 'sfc', p21: 'p21', sfz: 'sfz', p2z: 'p2z', dgn: 'dgn', igs: 'iges', iges: 'iges' };
-  const initial = byExt[ext] ?? (fromJww ? 'jww' : fromSxf ? 'sfc' : formats[0].id);
+  const srcVer = dxfVersionFor(doc.header.acadVer);
+  const initial = byExt[ext] ?? (fromJww ? 'jww' : fromSxf ? 'sfc' : srcVer ? 'dxf-new' : 'dxf-r12-sjis');
   let jwsMode = false;
   const base = doc.fileName.replace(/\.[^.]*$/, '') || $t`無題`;
 
@@ -137,12 +141,29 @@ export function chooseSaveFormat(doc: CadDocument, formats: SaveFormat[]): Promi
   jwwSet.append(keepNote, controls);
   form.appendChild(jwwSet);
 
-  // ---- DXF の設定（外部参照があるときだけ）
+  // ---- DXF の設定（2000 以降の版と、外部参照があるときの取り込み）
   const dxfSet = el('fieldset');
+  dxfSet.appendChild(el('legend', undefined, $t`DXF の設定`));
+  const verRow = el('div');
+  const verLabel = el('label', undefined, $t`AutoCAD の版 `);
+  const verSel = el('select');
+  verSel.name = 'dxfVersion';
+  for (const v of DXF_VERSIONS) {
+    const o = el('option', undefined, $t`AutoCAD ${v.year} 形式`);
+    o.value = v.id;
+    o.selected = v.id === (srcVer ?? DEFAULT_DXF_VERSION);
+    verSel.appendChild(o);
+  }
+  verLabel.appendChild(verSel);
+  verRow.append(
+    verLabel,
+    el('p', 'dlg-hint', $t`渡す相手の CAD の版と同じか、それより古い版を選んでください。2007 以降の形式は文字を UTF-8 で書くので、どの言語の文字もそのまま残ります。`),
+  );
+  dxfSet.appendChild(verRow);
   let bindBox: HTMLInputElement | null = null;
   const nXref = xrefBlocks(doc).length;
+  form.appendChild(dxfSet);
   if (nXref) {
-    dxfSet.appendChild(el('legend', undefined, $t`DXF の設定`));
     const l = el('label', 'dlg-check');
     bindBox = el('input');
     bindBox.type = 'checkbox';
@@ -152,7 +173,6 @@ export function chooseSaveFormat(doc: CadDocument, formats: SaveFormat[]): Promi
     dxfSet.appendChild(
       el('p', 'dlg-hint', $t`取り込まないときは、参照先の場所だけを保存します（AutoCAD・IJCAD で開くと参照先を読み込みます）。外部参照に対応していない CAD に渡すときは、取り込んでください。`),
     );
-    form.appendChild(dxfSet);
   }
 
   // 図面の大きさと、選んだ縮尺での用紙上の大きさ
@@ -226,7 +246,8 @@ export function chooseSaveFormat(doc: CadDocument, formats: SaveFormat[]): Promi
         ? $t`基準点は、Jw_cad で図形を配置するときにマウスで指す点です。外すと、図面の原点（0,0）が基準点になります。`
         : $t`Jw_cad は用紙の中心が原点です。中央に移動すると、Jw_cad で開いたときに図面が用紙に収まります。`;
     updateNote();
-    dxfSet.style.display = f.id === 'dxf-r12-sjis' && nXref ? '' : 'none';
+    dxfSet.style.display = f.id === 'dxf-new' || (f.id === 'dxf-r12-sjis' && nXref) ? '' : 'none';
+    verRow.hidden = f.id !== 'dxf-new';
     fileLine.textContent = $t`ファイル名: ${base}.${f.ext}`;
   };
   for (const r of radios) r.addEventListener('change', updateFormat);
@@ -240,6 +261,7 @@ export function chooseSaveFormat(doc: CadDocument, formats: SaveFormat[]): Promi
     const layout = { paperSize: Number(paperSel.value), scale: Number(scaleSel.value), center: centerBox.checked };
     if (id === 'jww' || id === 'jws') return fromJww ? {} : { jww: layout };
     if (id === 'sfc' || id === 'p21' || id === 'sfz' || id === 'p2z') return fromSxf ? {} : { sxf: layout };
+    if (id === 'dxf-new') return { bindXrefs: !!bindBox?.checked, dxfVersion: verSel.value as DxfVersion };
     return { bindXrefs: !!bindBox?.checked };
   };
 

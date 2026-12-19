@@ -13,11 +13,12 @@ ZIP を展開して、フォルダーの中の originalCAD.exe をダブルク�
 ・DGN（MicroStation V7 の図面）を開く・保存する（V8 は読めません）
 ・IGES（機械設計の受け渡し用の形式）の 2D の線を開く・保存する（面・立体は扱いません）
 ・DXF・JWW・JWS・SFC・P21・SFZ・P2Z・DGN・IGES で保存（DWG はこれらに変換して保存）
+  DXF は R12 形式と、2000 以降の形式（AutoCAD 2000〜2018 形式から選ぶ。線の太さ・印刷スタイル・すべてのレイアウトも残ります）を選べます
 ・印刷（「印刷」ボタンか Ctrl+P）と PDF・SVG・HPGL での保存（「PDF」ボタン。日本語の文字も入ります。SVG・HPGL は印刷の画面の「SVG で保存」「HPGL で保存」）
   印刷するときは、Windows の印刷画面の「その他の設定」で、用紙サイズを図面の用紙（A3 など）に合わせてください
   AutoCAD・IJCAD の印刷スタイル表（CTB・STB）と、図形ごとの線の太さも使えます
   印刷スタイル表は、印刷画面の「新規作成…」「編集…」でその場で作る・直すこともできます（.ctb・.stb に書き出し可）
-・複数の図面（PDF・SVG・HPGL・DGN・IGES も）を DXF・JWW・JWS・SFC・P21・SFZ・P2Z・DGN・IGES・PDF・SVG・HPGL にまとめて変換（「まとめて変換」ボタン）
+・複数の図面（PDF・SVG・HPGL・DGN・IGES も）を DXF（R12・2007）・JWW・JWS・SFC・P21・SFZ・P2Z・DGN・IGES・PDF・SVG・HPGL にまとめて変換（「まとめて変換」ボタン）
 ・図面のファイルは、画面にドロップしても開けます
 ・ハッチング（H。囲まれた所の内側をクリック）
 ・寸法記入（長さ DLI・平行 DAL・直列 DCO・半径 DRA・直径 DDI・角度 DAN、設定は D）

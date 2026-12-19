@@ -1296,4 +1296,12 @@ export const EN: Record<string, string> = {
   "単位は {}（IGES の単位の番号 {}）で書きました": "Written in {} (IGES unit flag {})",
   "レイアウト（ペーパー空間）の図形 {} 個は書いていません（モデル空間だけを書きます）": "{} layout (paper space) objects were not written (only model space is written)",
   "塗りつぶし {} 個は、輪郭の線にしました（IGES の 2D には塗りつぶしがありません）": "{} fills were written as outlines (2D IGES has no fills)",
+  // ---- 0.27.0: DXF 2000 以降の形式での保存
+  "DXF 2007（UTF-8・線の太さ・レイアウトも残す）": "DXF 2007 (UTF-8, keeps lineweights and layouts)",
+  "縦書きの文字 {} 個は、ほかの CAD でも縦に見えるよう、1 文字ずつの文字にして保存しました（見た目は同じです）": "{} vertical texts were saved as one text per character so they look vertical in other CAD software too (same appearance)",
+  "DXF 2000 以降（線の太さ・印刷スタイル・すべてのレイアウトも残す）": "DXF 2000 or later (keeps lineweights, plot styles and all layouts)",
+  "AutoCAD・IJCAD などで開けます。版は下の「DXF の設定」で選べます": "Opens in AutoCAD, IJCAD and others. Choose the version under \"DXF settings\" below",
+  "AutoCAD の版 ": "AutoCAD version ",
+  "AutoCAD {} 形式": "AutoCAD {} format",
+  "渡す相手の CAD の版と同じか、それより古い版を選んでください。2007 以降の形式は文字を UTF-8 で書くので、どの言語の文字もそのまま残ります。": "Choose the same version as the recipient's CAD software, or an older one. Version 2007 and later write text in UTF-8, so characters of any language are kept as they are.",
 };
