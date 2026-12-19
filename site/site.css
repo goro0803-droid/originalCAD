@@ -209,6 +209,10 @@ footer .inner span:last-child {
     gap: 10px;
     font-size: 13px;
   }
+  /* 狭い画面では、ページの中の見出しへの移動を隠して、言語の切り替えだけにする */
+  header.top nav a[href^="#"] {
+    display: none;
+  }
   footer .inner span:last-child {
     margin-left: 0;
   }

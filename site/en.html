@@ -3,13 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>originalCAD — Free 2D CAD in your browser (DXF, DWG, JWW, SXF)</title>
+    <title>originalCAD — Free DWG/DXF viewer, editor and converter in your browser (PDF to DXF, DGN, IGES, HPGL)</title>
     <meta
       name="description"
-      content="Open, edit and convert DXF, DWG, JWW (Jw_cad) and SXF (SFC/P21) drawings in your browser, with no installation. Files never leave your computer. A Windows version is also available."
+      content="Free 2D CAD that runs in your browser with no installation and no upload. View and edit DWG and DXF, convert PDF to DXF, open DGN (MicroStation V7), IGES and HPGL plot files, and batch-convert many drawings at once. Open source (GPL-3.0)."
     />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="alternate" hreflang="ja" href="./" />
+    <link rel="alternate" hreflang="en" href="en.html" />
     <link rel="stylesheet" href="site.css" />
     {{ADS_HEAD}}
   </head>
@@ -19,6 +20,7 @@
         <a class="brand" href="en.html"><img src="icon.svg" alt="" />originalCAD</a>
         <nav>
           <a href="#features">Features</a>
+          <a href="#formats">Formats</a>
           <a href="#faq">FAQ</a>
           <a href="./" lang="ja">日本語</a>
         </nav>
@@ -26,46 +28,64 @@
     </header>
     <main>
       <div class="hero">
-        <h1>Free 2D CAD in your browser</h1>
+        <h1>Free DWG &amp; DXF viewer, editor and converter — right in your browser</h1>
         <p class="lead">
-          Open, edit and convert DXF, DWG, JWW (Jw_cad) and SXF (SFC/P21) drawings without installing anything.
-          Use the same command aliases as AutoCAD.
+          Open DWG, DXF, PDF, DGN, IGES and HPGL drawings, edit them with AutoCAD-style commands, and save them as DXF, PDF and more.
+          No installation, no sign-up, and your files never leave your computer.
         </p>
         <div class="buttons">
           <a class="btn primary" href="app/?lang=en">Open in browser<small>No installation</small></a>
           <a class="btn secondary" href="{{REPO}}/releases/latest">Download for Windows<small>ZIP {{VERSION}}, free</small></a>
         </div>
-        <p class="note">Your drawings are never uploaded. Everything is processed on your own computer.</p>
+        <p class="note">Unlike online viewers, nothing is uploaded to a server. Drawings are read and saved on your own computer.</p>
       </div>
 
       <!--AD:top-->
 
       <section id="features">
-        <h2>Features</h2>
+        <h2>What you can do</h2>
         <div class="cards">
           <div class="card">
-            <h3>Four formats</h3>
-            <p>Open DXF, DWG, JWW, JWS (Jw_cad symbols), JWC (Jw_cad for DOS) SXF (SFC/P21/SFZ/P2Z), DGN (MicroStation V7) and IGES (2D curves). Save in any of these formats except DWG and JWC (they are converted to the others).</p>
+            <h3>View and edit DWG and DXF</h3>
+            <p>Open AutoCAD drawings without AutoCAD. Layers, blocks, dimensions, hatches, xrefs, layouts and viewports are displayed, and you can edit and save them as DXF.</p>
+          </div>
+          <div class="card">
+            <h3>Convert PDF to DXF</h3>
+            <p>Got only a PDF of a drawing? Lines, arcs, fills and text in vector PDFs become real CAD objects at the correct scale (detected from notes such as "1:100"). Scanned image PDFs cannot be converted.</p>
+          </div>
+          <div class="card">
+            <h3>Open legacy and exchange formats</h3>
+            <p>Read and write MicroStation DGN (V7) and IGES (2D curves). Open HPGL plot files (.plt) and SVG and turn them back into editable drawings.</p>
           </div>
           <div class="card">
             <h3>Batch conversion</h3>
-            <p>Convert many drawings (PDF, SVG, HPGL, DGN and IGES too) at once to DXF, JWW, JWS, SFC, P21, SFZ, P2Z, DGN, IGES, PDF, SVG or HPGL (whole folders in the Windows version).</p>
+            <p>Convert many drawings at once — for example DWG to DXF, DGN to DXF or DXF to PDF. The Windows version can add a whole folder.</p>
           </div>
           <div class="card">
             <h3>AutoCAD-style commands</h3>
-            <p>Draw and edit with familiar aliases such as L, C, M, TR, EX, F, O, AR and H. Type HELP for the full list.</p>
+            <p>Draw and edit with familiar aliases such as L, C, PL, M, CO, RO, TR, EX, F, O, AR, H and DLI. Type HELP for the full list.</p>
           </div>
           <div class="card">
-            <h3>Dimensions, hatches and blocks</h3>
-            <p>Linear, baseline, continued, radius, diameter and angular dimensions, hatching, blocks, xrefs, layouts and viewports.</p>
+            <h3>Print to scale</h3>
+            <p>Print or save as PDF, SVG or HPGL (for plotters) at a chosen paper size and scale. AutoCAD plot style tables (CTB and STB) are supported.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="private">
+        <h2>Private by design</h2>
+        <div class="cards">
+          <div class="card">
+            <h3>No upload</h3>
+            <p>The browser version reads your file with JavaScript inside the page. Your drawings are not sent anywhere.</p>
           </div>
           <div class="card">
-            <h3>Print, PDF, SVG and HPGL</h3>
-            <p>Print to scale or save as PDF, SVG or HPGL (for plotters). AutoCAD/IJCAD plot style tables (CTB and STB) are supported. Lines and text in PDF, SVG and HPGL files can also be imported as objects.</p>
+            <h3>No account</h3>
+            <p>No sign-up or login. Just open the page and drop a drawing on it.</p>
           </div>
           <div class="card">
-            <h3>English and Japanese</h3>
-            <p>Switch the interface language with the Options button. Vertical Japanese text is also supported.</p>
+            <h3>Open source</h3>
+            <p>originalCAD is free software under the GNU GPL version 3. You can read every line of the <a href="{{REPO}}">source code</a>.</p>
           </div>
         </div>
       </section>
@@ -77,17 +97,25 @@
             <tr><th>Format</th><th>Open</th><th>Save</th><th>Typical use</th></tr>
           </thead>
           <tbody>
-            <tr><td>DXF</td><td class="ok">Yes</td><td class="ok">Yes</td><td>Exchange with AutoCAD, IJCAD and others</td></tr>
-            <tr><td>DWG</td><td class="ok">Yes</td><td>Converted to other formats</td><td>View and convert AutoCAD drawings</td></tr>
-            <tr><td>JWW (Jw_cad)</td><td class="ok">Yes</td><td class="ok">Yes</td><td>Exchange with Jw_cad, popular in Japan</td></tr>
-            <tr><td>JWS (Jw_cad symbol)</td><td class="ok">Yes</td><td class="ok">Yes</td><td>Symbol parts for Jw_cad</td></tr>
-            <tr><td>JWC (Jw_cad for DOS)</td><td class="ok">Yes</td><td>Converted to other formats</td><td>Open and convert old Jw_cad drawings</td></tr>
-            <tr><td>SXF (SFC/P21/SFZ/P2Z)</td><td class="ok">Yes</td><td class="ok">Yes</td><td>Japanese public works electronic delivery (SFZ/P2Z are ZIP-compressed)</td></tr>
-            <tr><td>DGN (MicroStation V7)</td><td class="ok">Yes</td><td class="ok">Yes</td><td>Exchange with MicroStation; civil and infrastructure drawings (not V8)</td></tr>
-            <tr><td>IGES (.igs)</td><td class="ok">Yes (2D curves)</td><td class="ok">Yes</td><td>Exchange with mechanical CAD (no surfaces or solids)</td></tr>
+            <tr><td>DWG</td><td class="ok">Yes</td><td>Converted to DXF and others</td><td>View and convert AutoCAD drawings</td></tr>
+            <tr><td>DXF</td><td class="ok">Yes</td><td class="ok">Yes</td><td>Exchange with AutoCAD and most other CAD software</td></tr>
             <tr><td>PDF</td><td class="ok">Yes (lines and text become objects)</td><td class="ok">Yes</td><td>Share and print drawings; edit drawings you only have as PDF</td></tr>
+            <tr><td>DGN (MicroStation V7)</td><td class="ok">Yes</td><td class="ok">Yes</td><td>Civil and infrastructure drawings (V8 is not supported)</td></tr>
+            <tr><td>IGES (.igs, .iges)</td><td class="ok">Yes (2D curves)</td><td class="ok">Yes</td><td>Exchange with mechanical CAD (no surfaces or solids)</td></tr>
+            <tr><td>HPGL (.plt)</td><td class="ok">Yes (lines and text become objects)</td><td class="ok">Yes</td><td>Plotter files; open archived plot files</td></tr>
             <tr><td>SVG</td><td class="ok">Yes (lines and text become objects)</td><td class="ok">Yes</td><td>Use drawings in web pages and illustration software</td></tr>
-            <tr><td>HPGL (.plt)</td><td class="ok">Yes (lines and text become objects)</td><td class="ok">Yes</td><td>Send to plotters; open archived plot files</td></tr>
+          </tbody>
+        </table>
+        <h3>Japanese formats</h3>
+        <p>originalCAD was born in Japan, so it also reads and writes the formats used there.</p>
+        <table>
+          <thead>
+            <tr><th>Format</th><th>Open</th><th>Save</th><th>Typical use</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>JWW, JWS (Jw_cad)</td><td class="ok">Yes</td><td class="ok">Yes</td><td>Jw_cad, a free CAD widely used in Japan, and its symbol parts</td></tr>
+            <tr><td>JWC (Jw_cad for DOS)</td><td class="ok">Yes</td><td>Converted to other formats</td><td>Old Jw_cad drawings</td></tr>
+            <tr><td>SXF (SFC, P21, SFZ, P2Z)</td><td class="ok">Yes</td><td class="ok">Yes</td><td>Electronic delivery of Japanese public works drawings</td></tr>
           </tbody>
         </table>
       </section>
@@ -105,10 +133,16 @@
             No. Drawings are read and saved only in your browser (or on your PC with the Windows version).
             See the <a href="privacy.html#en">privacy policy</a>.
           </dd>
-          <dt>Will drawings look exactly as in AutoCAD or Jw_cad?</dt>
-          <dd>Most drawings display as expected, but text widths and some linetypes may differ slightly. Please check important drawings in the original software after converting.</dd>
-          <dt>Is the source code available?</dt>
-          <dd>Yes. originalCAD is open source under the GNU GPL version 3. See the <a href="{{REPO}}">source code</a>.</dd>
+          <dt>Can I save as DWG?</dt>
+          <dd>Not yet. DWG files can be opened and edited, then saved as DXF (which AutoCAD opens) or any other supported format.</dd>
+          <dt>Which computers does it run on?</dt>
+          <dd>The browser version runs in desktop browsers (Chrome or Edge recommended), so it can be used on Windows, Mac and Linux. The downloadable app is for Windows 10 and 11 and needs no installation: unzip it and run the exe.</dd>
+          <dt>Will drawings look exactly as in AutoCAD?</dt>
+          <dd>Most drawings display as expected, but fonts, text widths and some linetypes may differ slightly. Please check important drawings in the original software after converting.</dd>
+          <dt>Can it open 3D models?</dt>
+          <dd>No. originalCAD is a 2D CAD. 3D DGN files are shown as seen from above, and IGES surfaces and solids are skipped.</dd>
+          <dt>Is the interface in English?</dt>
+          <dd>Yes. The "Open in browser" button above starts it in English. You can switch between English and Japanese with the Options button.</dd>
           <dt>Found a bug?</dt>
           <dd>Please report it on <a href="{{REPO}}/issues">GitHub Issues</a>.</dd>
         </dl>
