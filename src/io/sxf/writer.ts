@@ -36,6 +36,7 @@ import {
   type SxfHatchLine,
 } from './model.ts';
 import type { SxfSourceInfo } from './reader.ts';
+import { pdfSheetOf } from '../pdf/sheet.ts';
 import { $t } from '../../i18n/index.ts';
 
 export interface SxfWriteOptions {
@@ -61,6 +62,11 @@ export function suggestSxfLayout(doc: CadDocument, paperSize?: number): SxfLayou
   const src = sourceInfo(doc);
   // SXF から読んだ図面は、元の用紙・縮尺のまま（座標を変えないため）
   if (src) return { fromSxf: true, scale: src.scale, paperSize: src.sheet.type, center: false };
+  // PDF から読んだ図面は、元の用紙・縮尺を初めに選ぶ
+  const pdf = pdfSheetOf(doc);
+  if (pdf?.code !== null && pdf && (paperSize === undefined || paperSize === pdf.code) && STANDARD_SCALES.includes(pdf.scale)) {
+    return { fromSxf: false, scale: pdf.scale, paperSize: pdf.code, center: true };
+  }
   const paper = paperOf(paperSize ?? 3);
   const b = entitiesBBox(modelEntities(doc), doc);
   let scale = 1;
@@ -149,7 +155,13 @@ class SxfBuilder {
     const { w, h } = sheetSize(d.sheet);
     let ox = 0;
     let oy = 0;
-    if (layout.center) {
+    const pdf = pdfSheetOf(doc);
+    if (layout.center && pdf) {
+      // PDF から読んだ図面は、PDF の用紙の中心を SXF の用紙の中心に合わせる
+      ox = w / 2 - pdf.cx / S;
+      oy = h / 2 - pdf.cy / S;
+      warnings.push($t`PDF の用紙の中心を、用紙の中央に合わせました`);
+    } else if (layout.center) {
       const b = entitiesBBox(modelEntities(doc), doc);
       if (boxValid(b)) {
         // 図面の中心を用紙の中心に合わせる（用紙上の位置）

@@ -28,7 +28,9 @@ import { entitiesBBox } from '../core/prims.ts';
 import { findSnap, SNAP_LABELS, type SnapPoint } from '../core/snap.ts';
 import type { Measure } from '../core/textlayout.ts';
 import type { ImportReport } from '../io/dxf/reader.ts';
-import { detectFormat, OPEN_ACCEPT, openCadFile, SAVE_FORMATS } from '../io/formats.ts';
+import { detectFormat, OPEN_ACCEPT, openCadFile, SAVE_FORMATS, type OpenOptions } from '../io/formats.ts';
+import { PdfSource } from '../io/pdf/index.ts';
+import { openPdfImportDialog } from './pdfImportDialog.ts';
 import { COMMANDS, commandById, findCommand, type CommandDef, type CommandHost } from '../tools/commands.ts';
 import { parsePointInput } from '../tools/input.ts';
 import { Tool, type Settings } from '../tools/tool.ts';
@@ -539,12 +541,25 @@ export class App implements CommandHost {
   private dwgUsed = false;
 
   private async openBytes(name: string, bytes: Uint8Array, path: string | null): Promise<void> {
-    if (detectFormat(name, bytes) === 'dwg' && !this.dwgUsed) {
+    const fmt = detectFormat(name, bytes);
+    if (fmt === 'dwg' && !this.dwgUsed) {
       this.dwgUsed = true;
       this.log($t`DWG を読み込んでいます: ${name}（初回は、読み込み部品の準備に数秒かかります）`);
     }
+    let opts: OpenOptions = {};
+    if (fmt === 'pdf') {
+      // PDF は、ページ・縮尺を選んでから読む
+      const src = new PdfSource(bytes);
+      const choice = await openPdfImportDialog(src, name);
+      this.focusCommand();
+      if (!choice) {
+        this.log($t`PDF の読み込みをやめました`);
+        return;
+      }
+      opts = { pdf: { ...choice, source: src } };
+    }
     const t0 = performance.now();
-    const { doc, report } = await openCadFile(name, bytes);
+    const { doc, report } = await openCadFile(name, bytes, opts);
     const xr = await this.resolveOnOpen(doc, path);
     this.filePath = path;
     this.setDocument(doc);

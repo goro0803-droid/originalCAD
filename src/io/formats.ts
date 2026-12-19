@@ -10,9 +10,10 @@ import { readJwc, readJws, readJww } from './jww/reader.ts';
 import { writeJww, type JwwWriteOptions } from './jww/writer.ts';
 import { readP21, readSfc, readSxfZip, writeSxf, writeSxfZip, type SxfWriteOptions } from './sxf/index.ts';
 import { isZip } from './zip.ts';
+import { readPdf, type PdfReadOptions } from './pdf/index.ts';
 import { $t } from '../i18n/index.ts';
 
-export type FormatId = 'dxf' | 'dwg' | 'jww' | 'jws' | 'jwc' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'unknown';
+export type FormatId = 'dxf' | 'dwg' | 'jww' | 'jws' | 'jwc' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'pdf' | 'unknown';
 
 export interface FormatInfo {
   label: string;
@@ -30,10 +31,12 @@ export const FORMATS: Record<Exclude<FormatId, 'unknown'>, FormatInfo> = {
   p21: { label: $t`P21（SXF）`, canRead: true, canWrite: true },
   sfz: { label: $t`SFZ（SXF・圧縮）`, canRead: true, canWrite: true },
   p2z: { label: $t`P2Z（SXF・圧縮）`, canRead: true, canWrite: true },
+  // PDF への書き出しは「PDF で保存」（印刷と同じ仕組み）で行う
+  pdf: { label: $t`PDF（線と文字を図形に）`, canRead: true, canWrite: false },
 };
 
 /** 「開く」ダイアログで選べる拡張子 */
-export const OPEN_ACCEPT = '.dxf,.dwg,.jww,.jws,.jwc,.sfc,.p21,.sfz,.p2z';
+export const OPEN_ACCEPT = '.dxf,.dwg,.jww,.jws,.jwc,.sfc,.p21,.sfz,.p2z,.pdf';
 
 export function extOf(name: string): string {
   const m = /\.([^.\\/]+)$/.exec(name);
@@ -44,6 +47,8 @@ export function extOf(name: string): string {
 export function detectFormat(name: string, bytes: Uint8Array): FormatId {
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, 64));
   if (/^AC10\d\d/.test(head)) return 'dwg';
+  // PDF は先頭 1 KB のどこかに %PDF- がある（前に余分なバイトのあるファイルもある）
+  if (new TextDecoder('latin1').decode(bytes.subarray(0, 1024)).includes('%PDF-')) return 'pdf';
   if (head.startsWith('JwwData.')) return 'jww';
   if (head.startsWith('JwsData.')) return 'jws';
   if (head.startsWith('jw_cad(c)data')) return 'jwc';
@@ -68,10 +73,17 @@ export interface OpenResult {
   report: ImportReport;
 }
 
+export interface OpenOptions {
+  /** PDF を読むときのページ・縮尺など（省略するとすべてのページを、図面の縮尺の表記に合わせて読む） */
+  pdf?: PdfReadOptions;
+}
+
 /** ファイルを開く。DWG のときは読み込み部品（WebAssembly）を初回だけ取り寄せるので非同期 */
-export async function openCadFile(name: string, bytes: Uint8Array): Promise<OpenResult> {
+export async function openCadFile(name: string, bytes: Uint8Array, opts: OpenOptions = {}): Promise<OpenResult> {
   const fmt = detectFormat(name, bytes);
   switch (fmt) {
+    case 'pdf':
+      return readPdf(bytes, name, opts.pdf);
     case 'dxf':
       return readDxf(bytes, name);
     case 'dwg': {

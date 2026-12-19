@@ -10,6 +10,7 @@ import { entitiesBBox } from '../core/prims.ts';
 import { estimateWidth, type Measure } from '../core/textlayout.ts';
 import { paperOf } from '../io/jww/common.ts';
 import { suggestJwwLayout } from '../io/jww/writer.ts';
+import { pdfSheetOf } from '../io/pdf/sheet.ts';
 import { buildDisplayList, type DisplayList, type TextItem } from '../view/renderer.ts';
 import { applyPenColor, pickPen, type PlotStyleTable, type RGB } from './ctb.ts';
 import { RecPath, toPaperPath, type PaperPath, type Rect } from './path.ts';
@@ -171,8 +172,19 @@ function recordLayout(doc: CadDocument, measure: Measure, layout: LayoutDef): Re
 // 初期設定・範囲
 // ---------------------------------------------------------------------------
 
-/** JWW から開いた図面の用紙枠（図面の座標）。Jw_cad は用紙の中心が原点。図形ファイル（JWS）には用紙がない */
-export function jwwPaperFrame(doc: CadDocument): { frame: BBox; scale: number; paper: string } | null {
+/**
+ * 元の図面の用紙枠（図面の座標）。
+ * JWW から開いた図面: Jw_cad は用紙の中心が原点（図形ファイル JWS には用紙がない）。
+ * PDF から開いた図面（1 ページ）: そのページの用紙
+ */
+export function jwwPaperFrame(doc: CadDocument): { frame: BBox; scale: number; paper: string; source: 'jww' | 'pdf'; landscape: boolean } | null {
+  const pdf = pdfSheetOf(doc);
+  if (pdf?.paper) {
+    const frame = emptyBox();
+    boxAddPoint(frame, { x: pdf.x, y: 0 });
+    boxAddPoint(frame, { x: pdf.x + pdf.widthMm * pdf.scale, y: pdf.heightMm * pdf.scale });
+    return { frame, scale: pdf.scale, paper: pdf.paper, source: 'pdf', landscape: pdf.widthMm >= pdf.heightMm };
+  }
   if (doc.sourceExtras.jwwHeader === undefined || doc.sourceExtras.jwsBase !== undefined) return null;
   const lay = suggestJwwLayout(doc);
   const p = paperOf(lay.paperSize);
@@ -180,7 +192,7 @@ export function jwwPaperFrame(doc: CadDocument): { frame: BBox; scale: number; p
   const frame = emptyBox();
   boxAddPoint(frame, { x: (-p.w / 2) * s, y: (-p.h / 2) * s });
   boxAddPoint(frame, { x: (p.w / 2) * s, y: (p.h / 2) * s });
-  return { frame, scale: s, paper: p.label };
+  return { frame, scale: s, paper: p.label, source: 'jww', landscape: true };
 }
 
 /**
@@ -198,7 +210,7 @@ export function defaultPlotSettings(rec: RecordedDrawing): PlotSettings {
     return { ...base, paper, landscape: L.paperW >= L.paperH, area: 'layout', scale: id ? 1 : 'fit', margin: id ? 0 : 10 };
   }
   const jww = jwwPaperFrame(rec.doc);
-  if (jww && PRINT_PAPERS.some((p) => p.id === jww.paper)) return { ...base, paper: jww.paper, area: 'paper', scale: jww.scale };
+  if (jww && PRINT_PAPERS.some((p) => p.id === jww.paper)) return { ...base, paper: jww.paper, landscape: jww.landscape, area: 'paper', scale: jww.scale };
   const b = rec.extents;
   if (boxValid(b)) base.landscape = b.maxX - b.minX >= b.maxY - b.minY;
   return base;

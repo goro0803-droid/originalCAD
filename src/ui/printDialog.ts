@@ -59,7 +59,8 @@ const LINE_WIDTHS = [0.09, 0.13, 0.18, 0.25, 0.35, 0.5];
 
 export function openPrintDialog(rec: RecordedDrawing, initial: PlotSettings, o: PrintDialogOptions): Promise<PrintChoice | null> {
   const s: PlotSettings = { ...initial, view: o.viewBox ?? initial.view };
-  const hasJww = jwwPaperFrame(rec.doc) !== null;
+  const srcFrame = jwwPaperFrame(rec.doc);
+  const hasJww = srcFrame !== null;
 
   const dlg = el('dialog', 'dlg dlg-print');
   dlg.setAttribute('aria-labelledby', 'print-dlg-title');
@@ -102,7 +103,7 @@ export function openPrintDialog(rec: RecordedDrawing, initial: PlotSettings, o: 
     { value: 'view', label: $t`今の画面に見えている範囲` },
     { value: 'window', label: $t`窓で指定` },
   ];
-  if (hasJww) areas.push({ value: 'paper', label: $t`JWW の用紙枠` });
+  if (hasJww) areas.push({ value: 'paper', label: srcFrame.source === 'pdf' ? $t`PDF の用紙枠` : $t`JWW の用紙枠` });
   if (rec.layout) areas.unshift({ value: 'layout', label: $t`レイアウトの用紙（${rec.layout.name}）` });
   const areaRadios: HTMLInputElement[] = [];
   for (const a of areas) {

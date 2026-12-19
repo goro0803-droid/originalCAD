@@ -106,8 +106,9 @@ class SystemText implements TextEncoderFn {
 function pageContent(page: PlotPage, text: TextEncoderFn): string {
   const out: string[] = [];
   out.push('q');
-  // 以後の座標・線の太さはすべて mm
-  out.push(`${num(PT)} 0 0 ${num(PT)} 0 0 cm`);
+  // 以後の座標・線の太さはすべて mm。倍率は小数 3 桁に丸めると 0.0125% 大きくなるので、細かく書く
+  const k = PT.toFixed(8);
+  out.push(`${k} 0 0 ${k} 0 0 cm`);
   out.push('0 J 1 j');
   const c = page.clip;
   out.push(`${num(c.x)} ${num(c.y)} ${num(c.w)} ${num(c.h)} re W n`);

@@ -52,6 +52,7 @@ import {
   type JwwSen,
   type JwwTen,
 } from './format.ts';
+import { pdfSheetOf } from '../pdf/sheet.ts';
 import { $t } from '../../i18n/index.ts';
 
 export interface JwwWriteOptions {
@@ -94,6 +95,11 @@ export function suggestJwwLayout(doc: CadDocument, paperSize?: number): JwwLayou
   if (src) {
     const g = src.groups[src.writeGroup & 15];
     return { fromJww: true, scale: g?.scale || 1, paperSize: paperSize ?? src.paperSize, center: false };
+  }
+  // PDF から読んだ図面は、元の用紙・縮尺（Jw_cad にある縮尺なら）を初めに選ぶ
+  const pdf = pdfSheetOf(doc);
+  if (pdf?.code !== null && pdf && (paperSize === undefined || paperSize === pdf.code) && STANDARD_SCALES.includes(pdf.scale)) {
+    return { fromJww: false, scale: pdf.scale, paperSize: pdf.code, center: true };
   }
   const paper = paperOf(paperSize ?? 3);
   const b = entitiesBBox(modelEntities(doc), doc);
@@ -239,7 +245,13 @@ class JwwBuilder {
     const { doc, warnings } = this;
     let ox = 0;
     let oy = 0;
-    if (this.layout.center) {
+    const pdf = this.opts.jws ? null : pdfSheetOf(doc);
+    if (this.layout.center && pdf) {
+      // PDF から読んだ図面は、PDF の用紙の中心を Jw_cad の用紙の中心（原点）に合わせる
+      ox = pdf.cx;
+      oy = pdf.cy;
+      warnings.push($t`PDF の用紙の中心を、用紙の中央に合わせました`);
+    } else if (this.layout.center) {
       const b = entitiesBBox(modelEntities(doc), doc);
       if (boxValid(b)) {
         ox = (b.minX + b.maxX) / 2;
