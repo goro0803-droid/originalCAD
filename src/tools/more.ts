@@ -9,17 +9,16 @@ import {
   entityArea,
   entityLength,
   explodeEntity,
-  extendEntity,
   filletLines,
   polyAreaLength,
   polygonVertices,
-  trimEntity,
   type CornerResult,
 } from '../core/edit.ts';
 import { BYBLOCK, BYLAYER, cloneEntity, TYPE_LABELS, LW_BYBLOCK, LW_DEFAULT, type Entity, type LineEntity } from '../core/entities.ts';
 import { angleOf, DEG, dist, normalize, perp, mul, rotateAbout, TAU, translate, type Vec2 } from '../core/geometry.ts';
 import { entitiesBBox } from '../core/prims.ts';
 import { transformEntity } from '../core/transform.ts';
+import { extendAny, trimAny } from '../core/polytrim.ts';
 import { parseNumber } from './input.ts';
 import { Tool, type Host } from './tool.ts';
 import { $t } from '../i18n/index.ts';
@@ -650,7 +649,7 @@ export class TrimTool extends Tool {
 
   prompt(): string {
     return this.extend
-      ? $t`延長する線・円弧の、伸ばす側の端の近くをクリック <終了=Enter>:`
+      ? $t`延長する線・円弧・ポリラインの、伸ばす側の端の近くをクリック <終了=Enter>:`
       : $t`切り取る部分をクリック（ほかの図形との交点で切ります） <終了=Enter>:`;
   }
 
@@ -659,12 +658,12 @@ export class TrimTool extends Tool {
     if (!e) return;
     const edges = this.host.edgeEntities();
     if (this.extend) {
-      const r = extendEntity(e, p, edges);
+      const r = extendAny(e, p, edges);
       if (typeof r === 'string') this.host.log(r);
       else this.host.commit($t`延長`, (ed) => ed.replace([[e, r]]));
       return;
     }
-    const r = trimEntity(e, p, edges);
+    const r = trimAny(e, p, edges);
     if (typeof r === 'string') {
       this.host.log(r);
       return;

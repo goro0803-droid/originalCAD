@@ -173,7 +173,7 @@ function pieceVerts(p: Piece, t0: number, t1: number): PolyVertex {
 }
 
 /** 道のりの長さ s0〜s1 の部分を頂点列に（閉じた道のりで s0 > s1 なら終点をまたぐ） */
-function subVerts(path: Path, s0: number, s1: number): PolyVertex[] {
+export function subVerts(path: Path, s0: number, s1: number): PolyVertex[] {
   if (path.closed && s0 > s1) {
     const a = subVerts(path, s0, path.length);
     const b = subVerts(path, 0, s1);
@@ -193,7 +193,7 @@ function subVerts(path: Path, s0: number, s1: number): PolyVertex[] {
 }
 
 /** 頂点列を元の図形と同じ種類の図形に（線 → 線、円弧・円 → 円弧、ポリライン → ポリライン） */
-function shapeFrom(e: Entity, v: PolyVertex[], id?: number): Entity | null {
+export function shapeFrom(e: Entity, v: PolyVertex[], id?: number): Entity | null {
   if (v.length < 2) return null;
   const base = { ...baseOf(e), ...(id !== undefined ? { id } : {}) };
   if (e.type === 'line') return { ...base, type: 'line', p1: { x: v[0].x, y: v[0].y }, p2: { x: v[1].x, y: v[1].y } };

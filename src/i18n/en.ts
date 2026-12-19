@@ -29,9 +29,9 @@ export const EN: Record<string, string> = {
   // src/core/edit.ts
   "切り取りの境界になる図形と交わっていません": "Does not intersect a cutting edge",
   "円を切り取るには、2か所以上で交わる図形が必要です": "To trim a circle, it must intersect the edges at two or more points",
-  "トリムできるのは線・円弧・円です": "Only lines, arcs and circles can be trimmed",
+  "トリムできるのは線・円弧・円・ポリラインです": "Only lines, arcs, circles and polylines can be trimmed",
   "延長先の境界になる図形がありません": "No boundary edge to extend to",
-  "延長できるのは線・円弧です": "Only lines and arcs can be extended",
+  "延長できるのは線・円弧・ポリラインです": "Only lines, arcs and polylines can be extended",
   "平行な線どうしはつなげません": "Parallel lines cannot be joined",
   "線の向きがそろっているため、つなげません": "Cannot join because the lines point the same way",
   "半径が大きすぎます（線が短すぎます）": "Radius is too large (lines are too short)",
@@ -515,7 +515,7 @@ export const EN: Record<string, string> = {
   "{} 個の図形を複写しました": "Copied {} objects",
   "コピー先の図形を選択 <終了=Enter>:": "Select destination object <Finish=Enter>:",
   "コピー元の図形を選択:": "Select source object:",
-  "延長する線・円弧の、伸ばす側の端の近くをクリック <終了=Enter>:": "Click near the end of the line or arc to extend <Finish=Enter>:",
+  "延長する線・円弧・ポリラインの、伸ばす側の端の近くをクリック <終了=Enter>:": "Click near the end of the line, arc or polyline to extend <Finish=Enter>:",
   "切り取る部分をクリック（ほかの図形との交点で切ります） <終了=Enter>:": "Click the part to trim (cut at intersections with other objects) <Finish=Enter>:",
   "フィレットの半径を指定 <{}>:": "Specify fillet radius <{}>:",
   "1本目の面取りの距離を指定 <{}>:": "Specify first chamfer distance <{}>:",
@@ -1389,4 +1389,11 @@ export const EN: Record<string, string> = {
   "このグリップは動かせません": "This grip cannot be moved",
   "その点では操作できません": "Cannot use that point",
   "グリップ編集": "Grip edit",
+
+  // ---- 0.34.0: ポリラインのトリム・延長
+  "長さのないポリラインはトリムできません": "A polyline with no length cannot be trimmed",
+  "閉じたポリラインを切り取るには、2 か所以上で交わる図形が必要です": "To trim a closed polyline, it must be crossed by objects at two or more points",
+  "トリムできませんでした": "Could not trim",
+  "閉じたポリラインは延長できません": "Closed polylines cannot be extended",
+  "端の区間の長さが 0 なので延長できません": "Cannot extend because the end segment has zero length",
 };

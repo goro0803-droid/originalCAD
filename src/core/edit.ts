@@ -169,7 +169,7 @@ export function trimEntity(e: Entity, pick: Vec2, edges: Iterable<Entity>): Enti
     const arc: ArcEntity = { ...baseOf(e), id: e.id, type: 'arc', c: e.c, r: e.r, a0: normAngle(ap + hi), a1: normAngle(ap + lo) };
     return [arc];
   }
-  return $t`トリムできるのは線・円弧・円です`;
+  return $t`トリムできるのは線・円弧・円・ポリラインです`;
 }
 
 /** 延長: 線の pick に近い方の端を、いちばん近い境界まで伸ばす */
@@ -198,7 +198,7 @@ export function extendEntity(e: Entity, pick: Vec2, edges: Iterable<Entity>): En
     const xs = ss.map((a) => normAngle(e.a0 - a)).filter((s) => s > TOL && s < TAU - S - TOL);
     return xs.length ? { ...e, a0: e.a0 - Math.min(...xs) } : $t`延長先の境界になる図形がありません`;
   }
-  return $t`延長できるのは線・円弧です`;
+  return $t`延長できるのは線・円弧・ポリラインです`;
 }
 
 // ---------------------------------------------------------------------------
