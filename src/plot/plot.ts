@@ -10,7 +10,7 @@ import { entitiesBBox } from '../core/prims.ts';
 import { estimateWidth, type Measure } from '../core/textlayout.ts';
 import { paperOf } from '../io/jww/common.ts';
 import { suggestJwwLayout } from '../io/jww/writer.ts';
-import { pdfSheetOf } from '../io/pdf/sheet.ts';
+import { pdfSheetOf, type SheetKind } from '../io/pdf/sheet.ts';
 import { buildDisplayList, type DisplayList, type TextItem } from '../view/renderer.ts';
 import { applyPenColor, pickPen, type PlotStyleTable, type RGB } from './ctb.ts';
 import { RecPath, toPaperPath, type PaperPath, type Rect } from './path.ts';
@@ -87,6 +87,8 @@ export interface PlotPage {
   dots: { rgb: RGB; x: number; y: number; size: number }[];
   /** 図面の名前（PDF の題名に使う） */
   title: string;
+  /** 図面の 1 単位が用紙上で何 mm か（k）と、用紙の中心に置いた図面の点（cx・cy）。SVG に書いて、読み直すときに元の位置へ戻す */
+  frame?: { k: number; cx: number; cy: number };
 }
 
 /** 文字の寸法（文字の高さ＝1 としたときの値） */
@@ -175,15 +177,16 @@ function recordLayout(doc: CadDocument, measure: Measure, layout: LayoutDef): Re
 /**
  * 元の図面の用紙枠（図面の座標）。
  * JWW から開いた図面: Jw_cad は用紙の中心が原点（図形ファイル JWS には用紙がない）。
- * PDF から開いた図面（1 ページ）: そのページの用紙
+ * PDF・SVG から開いた図面（1 ページ）: そのページの用紙
  */
-export function jwwPaperFrame(doc: CadDocument): { frame: BBox; scale: number; paper: string; source: 'jww' | 'pdf'; landscape: boolean } | null {
+export function jwwPaperFrame(doc: CadDocument): { frame: BBox; scale: number; paper: string; source: 'jww' | SheetKind; landscape: boolean } | null {
   const pdf = pdfSheetOf(doc);
   if (pdf?.paper) {
     const frame = emptyBox();
-    boxAddPoint(frame, { x: pdf.x, y: 0 });
-    boxAddPoint(frame, { x: pdf.x + pdf.widthMm * pdf.scale, y: pdf.heightMm * pdf.scale });
-    return { frame, scale: pdf.scale, paper: pdf.paper, source: 'pdf', landscape: pdf.widthMm >= pdf.heightMm };
+    const y = pdf.y ?? 0;
+    boxAddPoint(frame, { x: pdf.x, y });
+    boxAddPoint(frame, { x: pdf.x + pdf.widthMm * pdf.scale, y: y + pdf.heightMm * pdf.scale });
+    return { frame, scale: pdf.scale, paper: pdf.paper, source: pdf.kind ?? 'pdf', landscape: pdf.widthMm >= pdf.heightMm };
   }
   if (doc.sourceExtras.jwwHeader === undefined || doc.sourceExtras.jwsBase !== undefined) return null;
   const lay = suggestJwwLayout(doc);
@@ -381,7 +384,7 @@ export function layoutPlot(rec: RecordedDrawing, s: PlotSettings, metrics: Glyph
   if (!f) return null;
   const { k } = f;
   const mapAbs = (x: number, y: number): [number, number] => [(x - f.cx) * k + f.width / 2, (y - f.cy) * k + f.height / 2];
-  const page: PlotPage = { width: f.width, height: f.height, clip: f.clip, fills: [], strokes: [], texts: [], dots: [], title };
+  const page: PlotPage = { width: f.width, height: f.height, clip: f.clip, fills: [], strokes: [], texts: [], dots: [], title, frame: { k, cx: f.cx, cy: f.cy } };
   // ビューポートの中身は、その枠で切り取る
   for (const part of rec.parts ?? []) {
     const [x0, y0] = mapAbs(part.clip.minX, part.clip.minY);

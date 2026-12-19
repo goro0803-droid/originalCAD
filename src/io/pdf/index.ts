@@ -26,6 +26,16 @@ export interface ScaleGuess {
   scale: number;
   /** 見つけた表記（「S=1/100」など）。見つからなければ null */
   found: string | null;
+  /** ファイルに記録された縮尺（originalCAD で書き出した SVG） */
+  fromFile?: boolean;
+}
+
+/** 読み込みの画面で使う、開いたファイル（PDF・SVG） */
+export interface ImportSource {
+  readonly pageCount: number;
+  info(i: number): PdfPageInfo;
+  content(i: number): PageContent;
+  guessScale(i: number): ScaleGuess;
 }
 
 const PAPERS: { id: string; w: number; h: number }[] = [

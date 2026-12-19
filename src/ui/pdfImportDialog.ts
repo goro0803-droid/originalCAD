@@ -1,8 +1,9 @@
 /**
- * PDF を開くときの画面: 読み込むページ・縮尺・文字を読むかを選ぶ。
+ * PDF・SVG・HPGL を開くときの画面: 読み込むページ・縮尺・文字を読むかを選ぶ。
  * 縮尺は、図面の中の「S=1/100」などの表記から選んでおく（見つからなければ 1/1 = 用紙の mm のまま）。
+ * originalCAD で書き出した SVG は、記録してある縮尺にしておく。
  */
-import { COMMON_SCALES, pageLabel, type PdfSource } from '../io/pdf/index.ts';
+import { COMMON_SCALES, pageLabel, type ImportSource } from '../io/pdf/index.ts';
 import { el } from './dom.ts';
 import { $t } from '../i18n/index.ts';
 
@@ -12,12 +13,12 @@ export interface PdfImportChoice {
   text: boolean;
 }
 
-export function openPdfImportDialog(src: PdfSource, fileName: string): Promise<PdfImportChoice | null> {
+export function openPdfImportDialog(src: ImportSource, fileName: string, kind: 'pdf' | 'svg' | 'hpgl' = 'pdf'): Promise<PdfImportChoice | null> {
   const dlg = el('dialog', 'dlg dlg-pdf');
   const form = el('form');
   form.method = 'dialog';
   dlg.appendChild(form);
-  form.appendChild(el('h2', undefined, $t`PDF の読み込み`));
+  form.appendChild(el('h2', undefined, kind === 'svg' ? $t`SVG の読み込み` : kind === 'hpgl' ? $t`HPGL の読み込み` : $t`PDF の読み込み`));
   form.appendChild(el('div', 'dlg-file', fileName));
 
   const row = (label: string, ...controls: HTMLElement[]): HTMLElement => {
@@ -78,7 +79,11 @@ export function openPdfImportDialog(src: PdfSource, fileName: string): Promise<P
     el(
       'p',
       'dlg-hint',
-      $t`線は線・円弧・円・ポリラインに、塗りつぶしはソリッド・ハッチングに、文字は文字になります。PDF のレイヤーがあれば、そのレイヤーに分けます。スキャンした画像の PDF は図形にできません。`,
+      kind === 'hpgl'
+        ? $t`ペンで描いた線は線・円弧・円・ポリラインに、塗りつぶしはソリッド・ハッチングに、文字（LB）は文字になります。ペンの番号を色にします。用紙の大きさ（PS）がなければ、図形の範囲を用紙にします。`
+        : kind === 'svg'
+        ? $t`線は線・円弧・円・ポリラインに、塗りつぶしはソリッド・ハッチングに、文字は文字になります。SVG のレイヤー（Inkscape のレイヤーや、名前の付いたいちばん外のグループ）があれば、そのレイヤーに分けます。画像は図形にできません。`
+        : $t`線は線・円弧・円・ポリラインに、塗りつぶしはソリッド・ハッチングに、文字は文字になります。PDF のレイヤーがあれば、そのレイヤーに分けます。スキャンした画像の PDF は図形にできません。`,
     ),
   );
 
@@ -107,7 +112,9 @@ export function openPdfImportDialog(src: PdfSource, fileName: string): Promise<P
     if (edited) return;
     const g = src.guessScale(i);
     scale.value = String(g.scale);
-    scaleHint.textContent = g.found
+    scaleHint.textContent = g.fromFile
+      ? $t`ファイルに記録された縮尺（originalCAD で書き出したときのもの）にしました。このままなら、元の図面の位置・大きさに戻ります。`
+      : g.found
       ? $t`図面の中の「${g.found}」から縮尺を選びました。違うときは変えてください。`
       : $t`図面の中に縮尺の表記が見つからないので、1/1（用紙の大きさのまま mm）にしました。図面の縮尺に変えてください。`;
   };

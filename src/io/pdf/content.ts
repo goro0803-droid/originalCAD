@@ -69,6 +69,8 @@ export interface DrawnText {
   layer: string | null;
   /** 字の分からなかった数 */
   unknown: number;
+  /** 揃え（SVG の text-anchor）。1 = 中央、2 = 右。始まりの点 x・y が揃える点。省略は左 */
+  align?: 1 | 2;
 }
 
 export interface PageContent {

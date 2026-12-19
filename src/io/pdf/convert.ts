@@ -1,5 +1,5 @@
 /**
- * PDF のページから集めた線・文字（ページの座標 pt）を、CAD の図形にする。
+ * PDF のページから集めた線・文字（ページの座標 pt）を、CAD の図形にする。SVG の読み込みでも使う（SVG の座標を pt にして渡す）。
  *
  *  - 座標: pt（1/72 インチ）→ 用紙の mm → 縮尺の分母 S を掛けて実寸。ページの回転（/Rotate）も戻す
  *  - 曲線: 円の一部になっているベジェ曲線は円弧に。つながった円弧が一周なら円
@@ -16,12 +16,26 @@ import type { Vec2 } from '../../core/geometry.ts';
 import type { DrawnPath, DrawnText, PageContent, SubPath } from './content.ts';
 import type { PdfPage } from './file.ts';
 
+/** ページの見える範囲と回転（PDF のページ。SVG では回転 0 の仮のページ） */
+export type PageBox = Pick<PdfPage, 'box' | 'rotate'>;
+
 /** 1 pt を mm で */
 export const PT_MM = 25.4 / 72;
 
 export const LAYER_STROKE = 'PDF_線';
 export const LAYER_FILL = 'PDF_塗り';
 export const LAYER_TEXT = 'PDF_文字';
+
+/** 元の形式ごとの名前（レイヤーがないときのレイヤー名と、破線の線種の名前） */
+export interface SourceNames {
+  stroke: string;
+  fill: string;
+  text: string;
+  /** 線種の名前の頭（PDF_1 など）と説明（「PDF の破線 __ __」） */
+  dash: string;
+}
+
+export const PDF_NAMES: SourceNames = { stroke: LAYER_STROKE, fill: LAYER_FILL, text: LAYER_TEXT, dash: 'PDF' };
 
 export interface ConvertStats {
   counts: Record<string, number>;
@@ -44,7 +58,7 @@ export interface PageMapping {
   heightMm: number;
 }
 
-export function pageMapping(page: PdfPage, scale: number, offsetX: number): PageMapping {
+export function pageMapping(page: PageBox, scale: number, offsetX: number, offsetY = 0): PageMapping {
   const [x0, y0, x1, y1] = page.box;
   const W = x1 - x0;
   const H = y1 - y0;
@@ -67,13 +81,13 @@ export function pageMapping(page: PdfPage, scale: number, offsetX: number): Page
     const v = y - y0;
     switch (R) {
       case 90:
-        return [offsetX + v * k, (W - u) * k];
+        return [offsetX + v * k, offsetY + (W - u) * k];
       case 180:
-        return [offsetX + (W - u) * k, (H - v) * k];
+        return [offsetX + (W - u) * k, offsetY + (H - v) * k];
       case 270:
-        return [offsetX + (H - v) * k, u * k];
+        return [offsetX + (H - v) * k, offsetY + u * k];
       default:
-        return [offsetX + u * k, v * k];
+        return [offsetX + u * k, offsetY + v * k];
     }
   };
   const turned = R === 90 || R === 270;
@@ -289,15 +303,17 @@ export class PdfConverter {
   private pdfLayerNames = new Set<string>();
 
   private baseScale: number;
-  constructor(fileName: string, baseScale: number) {
+  private names: SourceNames;
+  constructor(fileName: string, baseScale: number, names: SourceNames = PDF_NAMES) {
     this.baseScale = baseScale;
+    this.names = names;
     this.doc = new CadDocument();
     this.doc.fileName = fileName;
     this.doc.header.ltScale = baseScale;
   }
 
-  addPage(content: PageContent, page: PdfPage, scale: number, offsetX: number, withText: boolean): PageMapping {
-    const m = pageMapping(page, scale, offsetX);
+  addPage(content: PageContent, page: PageBox, scale: number, offsetX: number, withText: boolean, offsetY = 0): PageMapping {
+    const m = pageMapping(page, scale, offsetX, offsetY);
     for (const [name, visible] of content.layers) {
       const ln = safeLayerName(name);
       const l = this.doc.ensureLayer(ln, 7);
@@ -338,7 +354,7 @@ export class PdfConverter {
         return;
       }
       const base: EntityBase = {
-        ...baseProps(this.layerFor(p.layer, LAYER_STROKE)),
+        ...baseProps(this.layerFor(p.layer, this.names.stroke)),
         ...colorProps(p.strokeRgb),
         lineWeight: lineweightOf(p.width * PT_MM),
       };
@@ -384,7 +400,7 @@ export class PdfConverter {
   }
 
   private addFill(p: DrawnPath, subs: ReturnType<typeof piecesOf>[]): void {
-    const base: EntityBase = { ...baseProps(this.layerFor(p.layer, LAYER_FILL)), ...colorProps(p.fillRgb) };
+    const base: EntityBase = { ...baseProps(this.layerFor(p.layer, this.names.fill)), ...colorProps(p.fillRgb) };
     const loops = subs.map((s) => flatten(s.start, s.pieces)).filter((l) => l.length >= 3);
     for (const l of loops) {
       const a = l[0];
@@ -404,16 +420,17 @@ export class PdfConverter {
 
   /** 破線の長さ（pt）→ 線種の名前（同じ形は同じ線種にする） */
   private dashType(dash: number[], roundCap: boolean): string {
-    let d = dash.map((v) => v * PT_MM);
+    // 単位の換算の端数（3.9999999…）を落とす
+    let d = dash.map((v) => Math.round(v * PT_MM * 1e6) / 1e6);
     if (d.length % 2) d = [...d, ...d];
     const pattern = d.map((v, i) => (i % 2 === 0 ? (v < 0.05 && roundCap ? 0 : Math.max(v, 0)) : -Math.max(v, 0.01)));
     const k = pattern.map((v) => v.toFixed(2)).join(',');
     let name = this.dashTypes.get(k);
     if (!name) {
-      name = `PDF_${this.dashTypes.size + 1}`;
+      name = `${this.names.dash}_${this.dashTypes.size + 1}`;
       this.dashTypes.set(k, name);
       const shape = pattern.map((v) => (v === 0 ? '.' : v > 0 ? '__' : ' ')).join('');
-      this.doc.lineTypes.set(key(name), { name, description: `PDF の破線 ${shape}`, pattern });
+      this.doc.lineTypes.set(key(name), { name, description: `${this.names.dash} の破線 ${shape}`, pattern });
     }
     return name;
   }
@@ -456,7 +473,7 @@ export class PdfConverter {
     let rotation = Math.atan2(uy, ux);
     const along = ux * bx + uy * by;
     const e: TextEntity = {
-      ...baseProps(this.layerFor(g.layer, LAYER_TEXT)),
+      ...baseProps(this.layerFor(g.layer, this.names.text)),
       ...colorProps(g.rgb),
       type: 'text',
       p: { x: px, y: py },
@@ -469,6 +486,11 @@ export class PdfConverter {
       vAlign: 0,
       style: 'STANDARD',
     };
+    if (g.align && !g.vertical) {
+      // 中央・右揃え（SVG の text-anchor）: 揃える点はそのまま
+      e.hAlign = g.align;
+      e.p2 = { x: px, y: py };
+    }
     if (g.vertical) {
       // 縦書き: 字の列の中心の上端 → 基準線の始まり（列の中心から 0.45 字ぶん左）
       px -= ux * 0.45 * height;
@@ -503,7 +525,7 @@ function gaps(g: Group, t: DrawnText): { along: number; perp: number } {
 }
 
 function canJoin(g: Group, t: DrawnText): boolean {
-  if (g.vertical !== t.vertical || g.rgb !== t.rgb || g.layer !== t.layer) return false;
+  if (g.vertical !== t.vertical || g.rgb !== t.rgb || g.layer !== t.layer || g.align || t.align) return false;
   const em = Math.hypot(g.bx, g.by);
   if (!(em > 0)) return false;
   if (Math.abs(t.ax - g.ax) + Math.abs(t.ay - g.ay) + Math.abs(t.bx - g.bx) + Math.abs(t.by - g.by) > 0.02 * em) return false;

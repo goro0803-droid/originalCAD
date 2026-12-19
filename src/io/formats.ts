@@ -11,9 +11,15 @@ import { writeJww, type JwwWriteOptions } from './jww/writer.ts';
 import { readP21, readSfc, readSxfZip, writeSxf, writeSxfZip, type SxfWriteOptions } from './sxf/index.ts';
 import { isZip } from './zip.ts';
 import { readPdf, type PdfReadOptions } from './pdf/index.ts';
+import { isGzip, looksLikeSvg, readSvg, type SvgReadOptions } from './svg/reader.ts';
+import { looksLikeHpgl, readHpgl, type HpglReadOptions } from './hpgl/reader.ts';
+import { isOle, looksLikeDgn, readDgn } from './dgn/reader.ts';
+import { writeDgn } from './dgn/writer.ts';
+import { looksLikeIges, readIges } from './iges/reader.ts';
+import { writeIges } from './iges/writer.ts';
 import { $t } from '../i18n/index.ts';
 
-export type FormatId = 'dxf' | 'dwg' | 'jww' | 'jws' | 'jwc' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'pdf' | 'unknown';
+export type FormatId = 'dxf' | 'dwg' | 'jww' | 'jws' | 'jwc' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'pdf' | 'svg' | 'hpgl' | 'dgn' | 'iges' | 'unknown';
 
 export interface FormatInfo {
   label: string;
@@ -33,10 +39,16 @@ export const FORMATS: Record<Exclude<FormatId, 'unknown'>, FormatInfo> = {
   p2z: { label: $t`P2Z（SXF・圧縮）`, canRead: true, canWrite: true },
   // PDF への書き出しは「PDF で保存」（印刷と同じ仕組み）で行う
   pdf: { label: $t`PDF（線と文字を図形に）`, canRead: true, canWrite: false },
+  // SVG への書き出しは「SVG で保存」（印刷と同じ仕組み）で行う
+  svg: { label: $t`SVG（線と文字を図形に）`, canRead: true, canWrite: false },
+  // HPGL への書き出しも「HPGL で保存」（印刷と同じ仕組み）で行う
+  hpgl: { label: $t`HPGL（線と文字を図形に）`, canRead: true, canWrite: false },
+  dgn: { label: $t`DGN（MicroStation V7）`, canRead: true, canWrite: true },
+  iges: { label: $t`IGES（2D の線）`, canRead: true, canWrite: true },
 };
 
 /** 「開く」ダイアログで選べる拡張子 */
-export const OPEN_ACCEPT = '.dxf,.dwg,.jww,.jws,.jwc,.sfc,.p21,.sfz,.p2z,.pdf';
+export const OPEN_ACCEPT = '.dxf,.dwg,.jww,.jws,.jwc,.sfc,.p21,.sfz,.p2z,.pdf,.svg,.svgz,.plt,.hpgl,.hgl,.hpg,.dgn,.igs,.iges';
 
 export function extOf(name: string): string {
   const m = /\.([^.\\/]+)$/.exec(name);
@@ -52,6 +64,12 @@ export function detectFormat(name: string, bytes: Uint8Array): FormatId {
   if (head.startsWith('JwwData.')) return 'jww';
   if (head.startsWith('JwsData.')) return 'jws';
   if (head.startsWith('jw_cad(c)data')) return 'jwc';
+  // DGN V7 は設計ファイルの頭で始まる。V8 は OLE の複合ファイル（読めないことを知らせるため DGN として扱う）
+  if (looksLikeDgn(bytes) || (isOle(bytes) && extOf(name) === 'dgn')) return 'dgn';
+  // IGES は 80 文字の行で、1 行目の 73 文字目が S
+  if (looksLikeIges(bytes)) return 'iges';
+  // SVG は XML の文字。圧縮した SVGZ は gzip
+  if (looksLikeSvg(bytes) || (isGzip(bytes) && extOf(name) === 'svgz')) return 'svg';
   if (isZip(bytes)) {
     // SFZ・P2Z は ZIP。どちらかは拡張子で決める（中身は開くときに確かめる）
     const e = extOf(name);
@@ -62,7 +80,12 @@ export function detectFormat(name: string, bytes: Uint8Array): FormatId {
     const more = new TextDecoder('latin1').decode(bytes.subarray(0, 8192));
     return /feature_mode|\/\*SXF/i.test(more) ? 'sfc' : 'p21';
   }
+  // HPGL は IN; などの命令の文字（前に PJL・PCL の制御があることもある）
+  if (looksLikeHpgl(bytes)) return 'hpgl';
   const ext = extOf(name);
+  if (ext === 'svgz') return 'svg';
+  if (ext === 'plt' || ext === 'hgl' || ext === 'hpg') return 'hpgl';
+  if (ext === 'igs') return 'iges';
   if (ext in FORMATS) return ext as FormatId;
   if (/^\s*0\s*\r?\n\s*SECTION/.test(head)) return 'dxf';
   return 'unknown';
@@ -76,6 +99,10 @@ export interface OpenResult {
 export interface OpenOptions {
   /** PDF を読むときのページ・縮尺など（省略するとすべてのページを、図面の縮尺の表記に合わせて読む） */
   pdf?: PdfReadOptions;
+  /** SVG を読むときの縮尺など（省略すると、記録された縮尺か図面の縮尺の表記に合わせて読む） */
+  svg?: SvgReadOptions;
+  /** HPGL を読むときの縮尺など */
+  hpgl?: HpglReadOptions;
 }
 
 /** ファイルを開く。DWG のときは読み込み部品（WebAssembly）を初回だけ取り寄せるので非同期 */
@@ -84,6 +111,14 @@ export async function openCadFile(name: string, bytes: Uint8Array, opts: OpenOpt
   switch (fmt) {
     case 'pdf':
       return readPdf(bytes, name, opts.pdf);
+    case 'svg':
+      return readSvg(bytes, name, opts.svg);
+    case 'hpgl':
+      return readHpgl(bytes, name, opts.hpgl);
+    case 'dgn':
+      return readDgn(bytes, name);
+    case 'iges':
+      return readIges(bytes, name);
     case 'dxf':
       return readDxf(bytes, name);
     case 'dwg': {
@@ -124,7 +159,7 @@ export interface SaveResult {
 }
 
 export interface SaveFormat {
-  id: 'dxf-r12-sjis' | 'jww' | 'jws' | 'sfc' | 'p21' | 'sfz' | 'p2z';
+  id: 'dxf-r12-sjis' | 'jww' | 'jws' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'dgn' | 'iges';
   label: string;
   ext: string;
   write: (doc: CadDocument, opts?: SaveOptions) => SaveResult | Promise<SaveResult>;
@@ -194,6 +229,30 @@ export const SAVE_FORMATS: SaveFormat[] = [
     label: $t`P2Z（P21 を ZIP で圧縮）`,
     ext: 'p2z',
     write: (doc, opts) => sxfZipSave(doc, 'p2z', opts),
+  },
+  {
+    id: 'dgn',
+    label: $t`DGN（MicroStation V7・2D）`,
+    ext: 'dgn',
+    write: (doc) => {
+      const r = writeDgn(doc);
+      const xs = xrefBlocks(doc);
+      const missing = xs.filter((b) => xrefInfoOf(b).status !== 'loaded').length;
+      if (xs.length) r.warnings.push($t`外部参照 ${xs.length} 個の中身を図面に入れて保存しました${missing ? $t`（読み込めていない ${missing} 個は入っていません）` : ''}`);
+      return { bytes: r.bytes, warnings: r.warnings };
+    },
+  },
+  {
+    id: 'iges',
+    label: $t`IGES（Ver.5.3・2D の線）`,
+    ext: 'igs',
+    write: (doc) => {
+      const r = writeIges(doc);
+      const xs = xrefBlocks(doc);
+      const missing = xs.filter((b) => xrefInfoOf(b).status !== 'loaded').length;
+      if (xs.length) r.warnings.push($t`外部参照 ${xs.length} 個の中身を図面に入れて保存しました${missing ? $t`（読み込めていない ${missing} 個は入っていません）` : ''}`);
+      return { bytes: r.bytes, warnings: r.warnings };
+    },
   },
 ];
 

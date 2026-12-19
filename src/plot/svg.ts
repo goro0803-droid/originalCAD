@@ -43,15 +43,32 @@ function svgPath(p: PaperPath, H: number): string {
 export interface SvgOptions {
   /** 用紙の白い背景と影を付ける（下見用） */
   sheet?: boolean;
+  /** SVG ファイルとして保存する（XML の宣言・題名と、元の図面の縮尺・位置の記録を付ける） */
+  standalone?: boolean;
 }
+
+/** SVG ファイルに書く、元の図面の縮尺・位置の記録の名前空間 */
+export const SHEET_NS = 'urn:x-originalcad:sheet';
+
+/** 小数の桁を落とさずに書く（記録用） */
+const exact = (v: number): string => String(Number(v.toPrecision(15)));
 
 export function plotToSvg(page: PlotPage, opts: SvgOptions = {}): string {
   const W = page.width;
   const H = page.height;
   const parts: string[] = [];
+  if (opts.standalone) parts.push('<?xml version="1.0" encoding="UTF-8"?>\n');
   parts.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${n(W)}mm" height="${n(H)}mm" viewBox="0 0 ${n(W)} ${n(H)}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg"${opts.standalone ? ' version="1.1"' : ''} width="${n(W)}mm" height="${n(H)}mm" viewBox="0 0 ${n(W)} ${n(H)}">`,
   );
+  if (opts.standalone) {
+    if (page.title) parts.push(`<title>${esc(page.title)}</title>`);
+    // 用紙の 1 mm = 図面の 1/k。用紙の中心に図面の (cx, cy) がある（originalCAD で開き直すと元の位置・縮尺に戻す）
+    const f = page.frame;
+    if (f && f.k > 0) {
+      parts.push(`<metadata><ocad:sheet xmlns:ocad="${SHEET_NS}" scale="${exact(1 / f.k)}" cx="${exact(f.cx)}" cy="${exact(f.cy)}"/></metadata>`);
+    }
+  }
   if (opts.sheet) parts.push(`<rect x="0" y="0" width="${n(W)}" height="${n(H)}" fill="#ffffff"/>`);
   const c = page.clip;
   parts.push(`<defs><clipPath id="plot-clip"><rect x="${n(c.x)}" y="${n(H - c.y - c.h)}" width="${n(c.w)}" height="${n(c.h)}"/></clipPath></defs>`);
@@ -77,6 +94,11 @@ export function plotToSvg(page: PlotPage, opts: SvgOptions = {}): string {
   }
   parts.push('</g></svg>');
   return parts.join('');
+}
+
+/** 用紙に置いた図面を SVG ファイル（UTF-8）にする */
+export function writeSvg(page: PlotPage): Uint8Array {
+  return new TextEncoder().encode(plotToSvg(page, { standalone: true }) + '\n');
 }
 
 /** 画面のフォント（MS ゴシックなど）の寸法を Canvas で測る（ブラウザーの中だけで使える） */

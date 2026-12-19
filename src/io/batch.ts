@@ -1,20 +1,24 @@
 /**
  * まとめて変換の中心部分（画面とは切り離して、テストできるようにしている）。
- * 1 つの図面（DXF・DWG・JWW・JWS・SFC・P21・SFZ・P2Z）を読み、選んだ形式（DXF・JWW・JWS・SFC・P21・SFZ・P2Z・PDF）のファイルにする。
+ * 1 つの図面（DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z・PDF・SVG・HPGL）を読み、選んだ形式（DXF・JWW・JWS・SFC・P21・SFZ・P2Z・PDF・SVG・HPGL）のファイルにする。
  */
 import { estimateWidth, type Measure } from '../core/textlayout.ts';
 import { writePdf } from '../plot/pdf.ts';
+import { writeSvg } from '../plot/svg.ts';
+import { writeHpgl } from '../plot/hpgl.ts';
 import { defaultPlotSettings, layoutPlot, MONO_METRICS, recordDrawing, type GlyphMetrics } from '../plot/plot.ts';
 import type { PlotStyleTable } from '../plot/ctb.ts';
 import type { TrueTypeFont } from '../plot/truetype.ts';
 import { writeDxfR12 } from './dxf/writer.ts';
+import { writeDgn } from './dgn/writer.ts';
+import { writeIges } from './iges/writer.ts';
 import { openCadFile } from './formats.ts';
 import { resolveXrefs, type ReadBytes } from './xref.ts';
 import { writeJww } from './jww/writer.ts';
 import { writeSxf, writeSxfZip } from './sxf/index.ts';
 import { $t } from '../i18n/index.ts';
 
-export type BatchTarget = 'dxf' | 'jww' | 'jws' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'pdf';
+export type BatchTarget = 'dxf' | 'jww' | 'jws' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'pdf' | 'svg' | 'hpgl' | 'dgn' | 'iges';
 
 export const BATCH_TARGETS: { id: BatchTarget; label: string; ext: string }[] = [
   { id: 'dxf', label: $t`DXF R12（Shift_JIS）`, ext: 'dxf' },
@@ -24,14 +28,18 @@ export const BATCH_TARGETS: { id: BatchTarget; label: string; ext: string }[] = 
   { id: 'p21', label: $t`P21（SXF）`, ext: 'p21' },
   { id: 'sfz', label: $t`SFZ（SXF・圧縮）`, ext: 'sfz' },
   { id: 'p2z', label: $t`P2Z（SXF・圧縮）`, ext: 'p2z' },
+  { id: 'dgn', label: $t`DGN（MicroStation V7）`, ext: 'dgn' },
+  { id: 'iges', label: $t`IGES（2D の線）`, ext: 'igs' },
   { id: 'pdf', label: 'PDF', ext: 'pdf' },
+  { id: 'svg', label: 'SVG', ext: 'svg' },
+  { id: 'hpgl', label: 'HPGL', ext: 'plt' },
 ];
 
 export interface BatchOptions {
   targets: BatchTarget[];
   /** JWW・SXF にするときの用紙（元と違う形式の図面のとき。縮尺は図面が収まるように自動で決める） */
   jwwPaper: number;
-  /** PDF にするときの用紙・色・線の太さ・印刷スタイル表 CTB・STB（JWW の図面は、元の用紙・縮尺で出す） */
+  /** PDF・SVG にするときの用紙・色・線の太さ・印刷スタイル表 CTB・STB（JWW の図面は、元の用紙・縮尺で出す） */
   pdf: { paper: string; mono: boolean; lineWidth: number; ctb?: PlotStyleTable | null };
 }
 
@@ -40,6 +48,8 @@ export interface BatchEnv {
   font: TrueTypeFont | null;
   /** PDF の文字の寸法（省略時はフォントから、フォントもなければ MS ゴシックの値） */
   metrics?: GlyphMetrics;
+  /** SVG の文字の寸法（開くパソコンのフォントで表示されるので、画面のフォントで測ったもの。省略時は MS ゴシックの値） */
+  svgMetrics?: GlyphMetrics;
   /** 複数行文字の折り返しに使う文字幅の測り方 */
   measure?: Measure;
   /** 外部参照の参照先を読む（アプリ版。省略すると外部参照は読み込まない） */
@@ -81,6 +91,16 @@ export async function convertDrawing(
         out.push({ target: 'jww', ext: 'jww', bytes: r.bytes, warnings: [...xrefWarn, ...r.warnings] });
         break;
       }
+      case 'dgn': {
+        const r = writeDgn(doc);
+        out.push({ target: 'dgn', ext: 'dgn', bytes: r.bytes, warnings: [...xrefWarn, ...r.warnings] });
+        break;
+      }
+      case 'iges': {
+        const r = writeIges(doc);
+        out.push({ target: 'iges', ext: 'igs', bytes: r.bytes, warnings: [...xrefWarn, ...r.warnings] });
+        break;
+      }
       case 'jws': {
         const r = writeJww(doc, { paperSize: opts.jwwPaper, jws: true });
         out.push({ target: 'jws', ext: 'jws', bytes: r.bytes, warnings: [...xrefWarn, ...r.warnings] });
@@ -98,14 +118,28 @@ export async function convertDrawing(
         out.push({ target: target.id, ext: target.ext, bytes: r.bytes, warnings: [...xrefWarn, ...r.warnings] });
         break;
       }
-      case 'pdf': {
+      case 'pdf':
+      case 'svg':
+      case 'hpgl': {
         const rec = recordDrawing(doc, env.measure ?? estimateWidth);
         const def = defaultPlotSettings(rec);
-        // JWW の用紙枠で出す図面（JWW から読んだ図面）は元の用紙・縮尺のまま。それ以外は選んだ用紙に合わせる
+        // 元の用紙枠で出す図面（JWW・PDF・SVG・HPGL から読んだ図面）は元の用紙・縮尺のまま。それ以外は選んだ用紙に合わせる
         const settings =
           def.area === 'paper'
             ? { ...def, mono: opts.pdf.mono, lineWidth: opts.pdf.lineWidth, ctb: opts.pdf.ctb ?? null }
             : { ...def, paper: opts.pdf.paper, mono: opts.pdf.mono, lineWidth: opts.pdf.lineWidth, ctb: opts.pdf.ctb ?? null };
+        if (target.id === 'hpgl') {
+          const page = layoutPlot(rec, settings, MONO_METRICS, doc.fileName);
+          if (!page) throw new Error($t`HPGL にする図形がありません`);
+          out.push({ target: 'hpgl', ext: 'plt', bytes: writeHpgl(page), warnings: xrefWarn });
+          break;
+        }
+        if (target.id === 'svg') {
+          const page = layoutPlot(rec, settings, env.svgMetrics ?? MONO_METRICS, doc.fileName);
+          if (!page) throw new Error($t`SVG にする図形がありません`);
+          out.push({ target: 'svg', ext: 'svg', bytes: writeSvg(page), warnings: xrefWarn });
+          break;
+        }
         const metrics = env.metrics ?? env.font?.metrics() ?? MONO_METRICS;
         const page = layoutPlot(rec, settings, metrics, doc.fileName);
         if (!page) throw new Error($t`PDF にする図形がありません`);

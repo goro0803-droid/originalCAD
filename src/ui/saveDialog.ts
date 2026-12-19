@@ -1,6 +1,6 @@
 /**
  * 保存ダイアログ。
- * 保存する形式（DXF / JWW / JWS / SFC / P21 / SFZ / P2Z）と、JWW・SXF で保存するときの用紙・縮尺を選ぶ。
+ * 保存する形式（DXF / JWW / JWS / SFC / P21 / SFZ / P2Z / DGN / IGES）と、JWW・SXF で保存するときの用紙・縮尺を選ぶ。
  */
 import { boxValid } from '../core/bbox.ts';
 import type { CadDocument } from '../core/document.ts';
@@ -26,6 +26,8 @@ const FORMAT_NOTES: Record<SaveFormat['id'], string> = {
   p21: $t`電子納品の CAD データ（SXF）の国際標準の書き方。SXF 対応の CAD で開けます`,
   sfz: $t`SFC を ZIP で圧縮したもの。ファイルが小さくなります`,
   p2z: $t`P21 を ZIP で圧縮したもの。電子納品でよく使われます`,
+  dgn: $t`MicroStation の図面（V7 形式）。海外の土木・インフラでよく使われます`,
+  iges: $t`機械設計のソフト間の受け渡し用。2D の線・円弧・文字を書きます`,
 };
 
 const fmtNum = (v: number, digits = 0): string =>
@@ -46,7 +48,7 @@ export function chooseSaveFormat(doc: CadDocument, formats: SaveFormat[]): Promi
   const fromJww = doc.sourceExtras.jwwHeader !== undefined;
   const fromSxf = doc.sourceExtras.sxf !== undefined;
   const ext = /\.([^.\\/]+)$/.exec(doc.fileName)?.[1].toLowerCase() ?? '';
-  const byExt: Partial<Record<string, SaveFormat['id']>> = { jww: 'jww', jws: 'jws', sfc: 'sfc', p21: 'p21', sfz: 'sfz', p2z: 'p2z' };
+  const byExt: Partial<Record<string, SaveFormat['id']>> = { jww: 'jww', jws: 'jws', sfc: 'sfc', p21: 'p21', sfz: 'sfz', p2z: 'p2z', dgn: 'dgn', igs: 'iges', iges: 'iges' };
   const initial = byExt[ext] ?? (fromJww ? 'jww' : fromSxf ? 'sfc' : formats[0].id);
   let jwsMode = false;
   const base = doc.fileName.replace(/\.[^.]*$/, '') || $t`無題`;

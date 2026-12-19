@@ -36,7 +36,7 @@ import {
   type SxfHatchLine,
 } from './model.ts';
 import type { SxfSourceInfo } from './reader.ts';
-import { pdfSheetOf } from '../pdf/sheet.ts';
+import { pdfSheetOf, sheetLabel } from '../pdf/sheet.ts';
 import { $t } from '../../i18n/index.ts';
 
 export interface SxfWriteOptions {
@@ -157,10 +157,10 @@ class SxfBuilder {
     let oy = 0;
     const pdf = pdfSheetOf(doc);
     if (layout.center && pdf) {
-      // PDF から読んだ図面は、PDF の用紙の中心を SXF の用紙の中心に合わせる
+      // PDF・SVG から読んだ図面は、元の用紙の中心を SXF の用紙の中心に合わせる
       ox = w / 2 - pdf.cx / S;
       oy = h / 2 - pdf.cy / S;
-      warnings.push($t`PDF の用紙の中心を、用紙の中央に合わせました`);
+      warnings.push($t`${sheetLabel(pdf.kind)} の用紙の中心を、用紙の中央に合わせました`);
     } else if (layout.center) {
       const b = entitiesBBox(modelEntities(doc), doc);
       if (boxValid(b)) {

@@ -52,7 +52,7 @@ import {
   type JwwSen,
   type JwwTen,
 } from './format.ts';
-import { pdfSheetOf } from '../pdf/sheet.ts';
+import { pdfSheetOf, sheetLabel } from '../pdf/sheet.ts';
 import { $t } from '../../i18n/index.ts';
 
 export interface JwwWriteOptions {
@@ -247,10 +247,10 @@ class JwwBuilder {
     let oy = 0;
     const pdf = this.opts.jws ? null : pdfSheetOf(doc);
     if (this.layout.center && pdf) {
-      // PDF から読んだ図面は、PDF の用紙の中心を Jw_cad の用紙の中心（原点）に合わせる
+      // PDF・SVG から読んだ図面は、元の用紙の中心を Jw_cad の用紙の中心（原点）に合わせる
       ox = pdf.cx;
       oy = pdf.cy;
-      warnings.push($t`PDF の用紙の中心を、用紙の中央に合わせました`);
+      warnings.push($t`${sheetLabel(pdf.kind)} の用紙の中心を、用紙の中央に合わせました`);
     } else if (this.layout.center) {
       const b = entitiesBBox(modelEntities(doc), doc);
       if (boxValid(b)) {

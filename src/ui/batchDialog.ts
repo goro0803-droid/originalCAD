@@ -1,6 +1,6 @@
 /**
  * まとめて変換の画面。
- * 図面（DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z・PDF）をいくつも選び、DXF・JWW・JWS・SFC・P21・SFZ・P2Z・PDF に一度に変換する。
+ * 図面（DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z・PDF・SVG・HPGL・DGN・IGES）をいくつも選び、DXF・JWW・JWS・SFC・P21・SFZ・P2Z・DGN・IGES・PDF・SVG・HPGL に一度に変換する。
  * アプリ版では元の図面と同じフォルダー（または選んだフォルダー）に保存し、Web 版ではダウンロードする。
  * 元の図面は、どの設定でも上書きしない。
  */
@@ -11,11 +11,12 @@ import { PAPER_SIZES } from '../io/jww/common.ts';
 import { loadStoredTables, selectedTable } from '../plot/ctb.ts';
 import { loadPdfFont } from '../plot/fonts.ts';
 import { PRINT_PAPERS } from '../plot/plot.ts';
+import { canvasGlyphMetrics } from '../plot/svg.ts';
 import { el, fmtNum, radio } from './dom.ts';
 import { downloadBytes, isDesktop, readFileIfExists } from './files.ts';
 import { $t } from '../i18n/index.ts';
 
-const CAD_EXTS = ['dxf', 'dwg', 'jww', 'jws', 'jwc', 'sfc', 'p21', 'sfz', 'p2z', 'pdf'];
+const CAD_EXTS = ['dxf', 'dwg', 'jww', 'jws', 'jwc', 'sfc', 'p21', 'sfz', 'p2z', 'pdf', 'svg', 'svgz', 'plt', 'hpgl', 'hgl', 'hpg', 'dgn', 'igs', 'iges'];
 
 type Status = 'wait' | 'run' | 'ok' | 'ng' | 'skip';
 
@@ -86,7 +87,7 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
 
   // ---- 変換する図面
   const listSet = el('fieldset');
-  listSet.appendChild(el('legend', undefined, $t`変換する図面（DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z・PDF）`));
+  listSet.appendChild(el('legend', undefined, $t`変換する図面（DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z・PDF・SVG・HPGL・DGN・IGES）`));
   const listTools = el('div', 'dlg-row');
   const addFilesBtn = el('button', 'small', $t`ファイルを追加…`);
   addFilesBtn.type = 'button';
@@ -101,7 +102,7 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
   listSet.append(
     listTools,
     list,
-    el('p', 'dlg-hint', $t`図面のファイルを、この画面にドロップしても追加できます。PDF は、すべてのページを左から順に並べ、図面の中の縮尺の表記（なければ 1/1）に合わせて読み込みます。`),
+    el('p', 'dlg-hint', $t`図面のファイルを、この画面にドロップしても追加できます。PDF は、すべてのページを左から順に並べ、図面の中の縮尺の表記（なければ 1/1）に合わせて読み込みます。SVG・HPGL は、記録された縮尺か図面の中の縮尺の表記（なければ 1/1）に合わせて読み込みます。`),
   );
   form.appendChild(listSet);
 
@@ -154,7 +155,7 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
     o.selected = Math.abs(w - last.opts.pdf.lineWidth) < 1e-9;
     lw.appendChild(o);
   }
-  pdfRow.append(el('span', undefined, $t`PDF: 用紙`), pdfPaper, mono.label, color.label, el('span', 'dlg-muted', $t`既定の線`), lw);
+  pdfRow.append(el('span', undefined, $t`PDF・SVG・HPGL: 用紙`), pdfPaper, mono.label, color.label, el('span', 'dlg-muted', $t`既定の線`), lw);
   fmtSet.appendChild(pdfRow);
   // 印刷スタイル表（CTB・STB）。読み込みは印刷画面で行い、ここでは覚えているものから選ぶ
   const tables = loadStoredTables();
@@ -172,11 +173,11 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
     o.selected = t.name === lastCtb?.name;
     ctbSel.appendChild(o);
   }
-  ctbRow.append(el('span', undefined, $t`PDF: 印刷スタイル`), ctbSel);
+  ctbRow.append(el('span', undefined, $t`PDF・SVG・HPGL: 印刷スタイル`), ctbSel);
   if (!tables.length) ctbRow.appendChild(el('span', 'dlg-muted', $t`CTB・STB は印刷画面の「CTB・STB を読み込む…」で読み込むと、ここで選べます`));
   fmtSet.appendChild(ctbRow);
   const currentCtb = () => tables.find((t) => t.name === ctbSel.value) ?? null;
-  const pdfHint = el('p', 'dlg-hint', $t`PDF は、図面全体を用紙に合わせて出力します（向きは図面に合わせて自動）。JWW の図面は、元の用紙・縮尺で出力します。線の太さを指定した図形は、その太さで出力します。`);
+  const pdfHint = el('p', 'dlg-hint', $t`PDF・SVG・HPGL は、図面全体を用紙に合わせて出力します（向きは図面に合わせて自動）。JWW・PDF・SVG・HPGL から読んだ図面は、元の用紙・縮尺で出力します。線の太さを指定した図形は、その太さで出力します。`);
   fmtSet.appendChild(pdfHint);
   form.appendChild(fmtSet);
 
@@ -237,7 +238,7 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
 
   const updateControls = (): void => {
     jwwRow.hidden = !(['jww', 'sfc', 'p21', 'sfz', 'p2z'] as BatchTarget[]).some((id) => fmtBoxes.get(id)!.checked);
-    const pdfOn = fmtBoxes.get('pdf')!.checked;
+    const pdfOn = fmtBoxes.get('pdf')!.checked || fmtBoxes.get('svg')!.checked || fmtBoxes.get('hpgl')!.checked;
     pdfRow.hidden = !pdfOn;
     ctbRow.hidden = !pdfOn;
     mono.input.disabled = color.input.disabled = currentCtb() !== null;
@@ -260,7 +261,7 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
       known.add(p.toLowerCase());
       items.push({ name: p.split(/[\\/]/).pop() ?? p, path: p, file: null, status: 'wait', message: '' });
     }
-    if (skipped) note.textContent = $t`DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z・PDF 以外のファイル ${skipped} 件は追加しませんでした`;
+    if (skipped) note.textContent = $t`DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z・PDF・SVG・HPGL・DGN・IGES 以外のファイル ${skipped} 件は追加しませんでした`;
     renderList();
   };
 
@@ -282,7 +283,7 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
     const dir = await d.pickDirectory($t`図面のあるフォルダーを選ぶ`);
     if (!dir) return;
     const files = await d.listCadFiles(dir);
-    if (!files.length) note.textContent = $t`${dir} には DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z・PDF の図面がありません`;
+    if (!files.length) note.textContent = $t`${dir} には DXF・DWG・JWW・JWS・JWC・SFC・P21・SFZ・P2Z・PDF・SVG・HPGL・DGN・IGES の図面がありません`;
     addPaths(files);
   });
   clearBtn.addEventListener('click', () => {
@@ -350,6 +351,7 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
     renderList();
     const d = desktop ? await desktop : null;
     const font = opts.targets.includes('pdf') ? await loadPdfFont() : null;
+    const svgMetrics = opts.targets.includes('svg') ? canvasGlyphMetrics() : undefined;
     // この変換で書いたファイル（同じ名前で上書きしないため）
     const written = new Set<string>();
     let ok = 0;
@@ -365,7 +367,7 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
       await new Promise((r) => setTimeout(r, 0));
       try {
         const bytes = it.path ? (await d!.readPath(it.path)).bytes : new Uint8Array(await it.file!.arrayBuffer());
-        const outs = await convertDrawing(it.name, bytes, opts, { font, measure: host.measure, readXref: d ? readFileIfExists : undefined }, it.path ?? null);
+        const outs = await convertDrawing(it.name, bytes, opts, { font, svgMetrics, measure: host.measure, readXref: d ? readFileIfExists : undefined }, it.path ?? null);
         const made: string[] = [];
         const skipped: string[] = [];
         let warnings = 0;

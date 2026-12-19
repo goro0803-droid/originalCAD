@@ -1,5 +1,5 @@
 /**
- * 印刷・PDF 出力の画面。
+ * 印刷・PDF・SVG 出力の画面。
  * 用紙・向き・印刷する範囲・尺度・色・線の太さ（または印刷スタイル表 CTB・STB）を選び、右側の下見で仕上がりを確かめてから、印刷か PDF 保存を選ぶ。
  */
 import type { BBox } from '../core/bbox.ts';
@@ -39,7 +39,7 @@ import { openFileDialog } from './files.ts';
 import { openPlotStyleEditor } from './plotStyleDialog.ts';
 import { $t } from '../i18n/index.ts';
 
-export type PrintAction = 'print' | 'pdf' | 'pickWindow';
+export type PrintAction = 'print' | 'pdf' | 'svg' | 'hpgl' | 'pickWindow';
 
 export interface PrintChoice {
   action: PrintAction;
@@ -47,8 +47,8 @@ export interface PrintChoice {
 }
 
 export interface PrintDialogOptions {
-  /** 最初に強調するボタン（「印刷」から開いたか「PDF」から開いたか） */
-  primary: 'print' | 'pdf';
+  /** 最初に強調するボタン（「印刷」「PDF」「SVG」のどれから開いたか） */
+  primary: 'print' | 'pdf' | 'svg' | 'hpgl';
   /** 今の画面に見えている範囲 */
   viewBox: BBox | null;
   /** 下見の文字の寸法 */
@@ -67,7 +67,7 @@ export function openPrintDialog(rec: RecordedDrawing, initial: PlotSettings, o: 
   const form = el('form');
   form.method = 'dialog';
   dlg.appendChild(form);
-  const title = el('h2', undefined, $t`印刷・PDF 出力`);
+  const title = el('h2', undefined, $t`印刷・ファイルへの出力`);
   title.id = 'print-dlg-title';
   form.appendChild(title);
 
@@ -103,7 +103,7 @@ export function openPrintDialog(rec: RecordedDrawing, initial: PlotSettings, o: 
     { value: 'view', label: $t`今の画面に見えている範囲` },
     { value: 'window', label: $t`窓で指定` },
   ];
-  if (hasJww) areas.push({ value: 'paper', label: srcFrame.source === 'pdf' ? $t`PDF の用紙枠` : $t`JWW の用紙枠` });
+  if (hasJww) areas.push({ value: 'paper', label: srcFrame.source === 'pdf' ? $t`PDF の用紙枠` : srcFrame.source === 'svg' ? $t`SVG の用紙枠` : srcFrame.source === 'hpgl' ? $t`HPGL の用紙枠` : $t`JWW の用紙枠` });
   if (rec.layout) areas.unshift({ value: 'layout', label: $t`レイアウトの用紙（${rec.layout.name}）` });
   const areaRadios: HTMLInputElement[] = [];
   for (const a of areas) {
@@ -343,10 +343,18 @@ export function openPrintDialog(rec: RecordedDrawing, initial: PlotSettings, o: 
   const pdfBtn = el('button', o.primary === 'pdf' ? 'primary' : undefined, $t`PDF で保存…`);
   pdfBtn.type = 'submit';
   pdfBtn.value = 'pdf';
+  const svgBtn = el('button', o.primary === 'svg' ? 'primary' : undefined, $t`SVG で保存…`);
+  svgBtn.type = 'submit';
+  svgBtn.value = 'svg';
+  svgBtn.title = $t`線と文字のまま（ベクター）の画像。Web やイラストのソフトで使えます`;
   const printBtn = el('button', o.primary === 'print' ? 'primary' : undefined, $t`印刷…`);
   printBtn.type = 'submit';
   printBtn.value = 'print';
-  buttons.append(cancel, pdfBtn, printBtn);
+  const hpglBtn = el('button', o.primary === 'hpgl' ? 'primary' : undefined, $t`HPGL で保存…`);
+  hpglBtn.type = 'submit';
+  hpglBtn.value = 'hpgl';
+  hpglBtn.title = $t`プロッター（大判の印刷機）用のファイル（.plt）`;
+  buttons.append(cancel, hpglBtn, svgBtn, pdfBtn, printBtn);
   form.appendChild(buttons);
 
   // ---- 設定を読み取って下見を作り直す
@@ -376,7 +384,7 @@ export function openPrintDialog(rec: RecordedDrawing, initial: PlotSettings, o: 
       const f = plotFrame(rec, s);
       const area = plotAreaBox(rec, s);
       const ok = page !== null && f !== null && area !== null;
-      pdfBtn.disabled = printBtn.disabled = !ok;
+      pdfBtn.disabled = svgBtn.disabled = hpglBtn.disabled = printBtn.disabled = !ok;
       if (!ok) {
         preview.replaceChildren(el('p', 'dlg-muted', s.area === 'window' ? $t`「範囲を指定…」で印刷する範囲を指定してください。` : $t`印刷する図形がありません。`));
         note.textContent = '';
@@ -430,15 +438,16 @@ export function openPrintDialog(rec: RecordedDrawing, initial: PlotSettings, o: 
 
   document.body.appendChild(dlg);
   dlg.showModal();
-  (o.primary === 'pdf' ? pdfBtn : printBtn).focus();
+  (o.primary === 'pdf' ? pdfBtn : o.primary === 'svg' ? svgBtn : o.primary === 'hpgl' ? hpglBtn : printBtn).focus();
 
   return new Promise((resolve) => {
     dlg.addEventListener('close', () => {
       const v = dlg.returnValue;
       read();
-      if (v === 'print' || v === 'pdf') setSelectedTable(s.ctb?.name ?? null);
+      const done = v === 'print' || v === 'pdf' || v === 'svg' || v === 'hpgl';
+      if (done) setSelectedTable(s.ctb?.name ?? null);
       dlg.remove();
-      resolve(v === 'print' || v === 'pdf' || v === 'pickWindow' ? { action: v, settings: { ...s } } : null);
+      resolve(done || v === 'pickWindow' ? { action: v, settings: { ...s } } : null);
     });
   });
 }

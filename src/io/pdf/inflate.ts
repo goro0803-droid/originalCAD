@@ -238,3 +238,15 @@ export function inflate(data: Uint8Array): { data: Uint8Array; ok: boolean } {
   }
   return { data: inf.out.slice(0, inf.len), ok };
 }
+
+/** 見出しのない deflate を展開する（gzip の中身など。zlib の見出しと見間違えないように、見出しを探さない） */
+export function inflateRaw(data: Uint8Array): { data: Uint8Array; ok: boolean } {
+  const inf = new Inflater(data, 0);
+  let ok = true;
+  try {
+    inf.run();
+  } catch {
+    ok = false;
+  }
+  return { data: inf.out.slice(0, inf.len), ok };
+}

@@ -30,6 +30,9 @@ import type { Measure } from '../core/textlayout.ts';
 import type { ImportReport } from '../io/dxf/reader.ts';
 import { detectFormat, OPEN_ACCEPT, openCadFile, SAVE_FORMATS, type OpenOptions } from '../io/formats.ts';
 import { PdfSource } from '../io/pdf/index.ts';
+import { SvgSource } from '../io/svg/reader.ts';
+import { HpglSource } from '../io/hpgl/reader.ts';
+import { writeHpgl } from '../plot/hpgl.ts';
 import { openPdfImportDialog } from './pdfImportDialog.ts';
 import { COMMANDS, commandById, findCommand, type CommandDef, type CommandHost } from '../tools/commands.ts';
 import { parsePointInput } from '../tools/input.ts';
@@ -42,11 +45,12 @@ import {
   MONO_METRICS,
   paperDef,
   recordDrawing,
+  type GlyphMetrics,
   type PlotSettings,
   type RecordedDrawing,
 } from '../plot/plot.ts';
 import { selectedTable } from '../plot/ctb.ts';
-import { canvasGlyphMetrics } from '../plot/svg.ts';
+import { canvasGlyphMetrics, writeSvg } from '../plot/svg.ts';
 import { PickWindowTool } from '../tools/pickWindow.ts';
 import { buildDisplayList, canvasMeasure, drawDisplayList, type DisplayList } from '../view/renderer.ts';
 import { Viewport } from '../view/viewport.ts';
@@ -557,6 +561,26 @@ export class App implements CommandHost {
         return;
       }
       opts = { pdf: { ...choice, source: src } };
+    } else if (fmt === 'svg') {
+      // SVG も、縮尺を選んでから読む
+      const src = new SvgSource(bytes);
+      const choice = await openPdfImportDialog(src, name, 'svg');
+      this.focusCommand();
+      if (!choice) {
+        this.log($t`SVG の読み込みをやめました`);
+        return;
+      }
+      opts = { svg: { scale: choice.scale, text: choice.text, source: src } };
+    } else if (fmt === 'hpgl') {
+      // HPGL も、縮尺を選んでから読む
+      const src = new HpglSource(bytes);
+      const choice = await openPdfImportDialog(src, name, 'hpgl');
+      this.focusCommand();
+      if (!choice) {
+        this.log($t`HPGL の読み込みをやめました`);
+        return;
+      }
+      opts = { hpgl: { scale: choice.scale, text: choice.text, source: src } };
     }
     const t0 = performance.now();
     const { doc, report } = await openCadFile(name, bytes, opts);
@@ -802,7 +826,7 @@ export class App implements CommandHost {
   /** 印刷画面を開いているか（Ctrl+P の二重押しを防ぐ） */
   private printing = false;
 
-  async printDrawing(primary: 'print' | 'pdf' = 'print'): Promise<void> {
+  async printDrawing(primary: 'print' | 'pdf' | 'svg' | 'hpgl' = 'print'): Promise<void> {
     if (this.printing) return;
     this.printing = true;
     try {
@@ -840,7 +864,9 @@ export class App implements CommandHost {
           if (!page) return;
           await printPage(page);
           this.log($t`印刷画面を開きました（${paperDef(settings.paper).label} ${settings.landscape ? $t`横` : $t`縦`}）`);
-        } else await this.savePdf(rec, settings);
+        } else if (choice.action === 'svg') await this.saveSvg(rec, settings, metrics);
+        else if (choice.action === 'hpgl') await this.saveHpgl(rec, settings);
+        else await this.savePdf(rec, settings);
         return;
       }
     } catch (err) {
@@ -861,6 +887,28 @@ export class App implements CommandHost {
     if (!saved) return;
     this.log($t`PDF を保存しました: ${saved.path ?? saved.name}（${(bytes.length / 1024).toFixed(1)} KB）`);
     if (!font) this.log($t`  注意: 日本語フォントを埋め込めなかったため、PDF を開くパソコンの MS ゴシックで表示されます`);
+  }
+
+  private async saveSvg(rec: RecordedDrawing, settings: PlotSettings, metrics: GlyphMetrics): Promise<void> {
+    // SVG の文字は、開くパソコンのフォントで表示される。画面と同じフォントの寸法で置く
+    const page = layoutPlot(rec, settings, metrics);
+    if (!page) return;
+    const bytes = writeSvg(page);
+    const name = (this.doc.fileName.replace(/\.[^.]*$/, '') || $t`無題`) + '.svg';
+    const saved = await saveFileDialog(bytes, name, 'SVG', 'svg', this.filePath);
+    if (!saved) return;
+    this.log($t`SVG を保存しました: ${saved.path ?? saved.name}（${(bytes.length / 1024).toFixed(1)} KB）`);
+  }
+
+  private async saveHpgl(rec: RecordedDrawing, settings: PlotSettings): Promise<void> {
+    // HPGL の文字はプロッターの字で描かれる。字の幅は半角 = 高さの半分として置く
+    const page = layoutPlot(rec, settings, MONO_METRICS);
+    if (!page) return;
+    const bytes = writeHpgl(page);
+    const name = (this.doc.fileName.replace(/\.[^.]*$/, '') || $t`無題`) + '.plt';
+    const saved = await saveFileDialog(bytes, name, 'HPGL', 'plt', this.filePath);
+    if (!saved) return;
+    this.log($t`HPGL を保存しました: ${saved.path ?? saved.name}（${(bytes.length / 1024).toFixed(1)} KB）`);
   }
 
   /** 範囲を窓で指定してもらう（Esc なら null、別のコマンドに切り替わったら 'abandon'） */

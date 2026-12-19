@@ -60,7 +60,7 @@ export interface CommandHost extends Host {
   addLayout(): void;
   enterViewport(): void;
   exitViewport(): void;
-  printDrawing(primary: 'print' | 'pdf'): void;
+  printDrawing(primary: 'print' | 'pdf' | 'svg' | 'hpgl'): void;
   batchConvert(): void;
   options(): Promise<void>;
 }
@@ -156,6 +156,8 @@ export const COMMANDS: CommandDef[] = [
   { id: 'new', names: ['NEW', '新規'], label: $t`新規`, run: (h) => h.newDocument() },
   { id: 'print', names: ['PLOT', 'PRINT', '印刷'], label: $t`印刷`, run: (h) => h.printDrawing('print') },
   { id: 'pdf', names: ['PDF', 'EXPORTPDF', 'PDF出力'], label: $t`PDF 出力`, run: (h) => h.printDrawing('pdf') },
+  { id: 'svg', names: ['SVG', 'EXPORTSVG', 'SVG出力'], label: $t`SVG 出力`, run: (h) => h.printDrawing('svg') },
+  { id: 'hpgl', names: ['HPGL', 'EXPORTHPGL', 'HPGL出力', 'PLT'], label: $t`HPGL 出力`, run: (h) => h.printDrawing('hpgl') },
   { id: 'batch', names: ['BATCH', 'CONVERT', 'まとめて変換', '一括変換'], label: $t`まとめて変換`, run: (h) => h.batchConvert() },
   { id: 'options', names: ['OPTIONS', 'OP', 'LANG', 'オプション', '言語'], label: $t`オプション（言語）`, run: (h) => h.options() },
   { id: 'help', names: ['HELP', '?', 'ヘルプ'], label: $t`ヘルプ`, run: (h) => h.showHelp() },
