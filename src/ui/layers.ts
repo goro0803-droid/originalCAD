@@ -2,6 +2,7 @@
 import { aciToCss, rgbToCss } from '../core/aci.ts';
 import type { App } from './app.ts';
 import { lineweightLabel, openLineweightDialog } from './lineweightDialog.ts';
+import { openLayerDialog } from './layerDialog.ts';
 import { $t } from '../i18n/index.ts';
 
 export class LayersPanel {
@@ -68,13 +69,20 @@ export class LayersPanel {
       name.className = 'layer-name';
       name.textContent = L.name;
       name.title =
-        $t`${L.name}（クリックで現在のレイヤーにする）\n線種: ${L.lineType}` +
+        $t`${L.name}（クリックで現在のレイヤーにする。ダブルクリックでレイヤーの設定）\n線種: ${L.lineType}` +
         $t`\n線の太さ: ${L.lineWeight !== undefined && L.lineWeight >= 0 ? `${(L.lineWeight / 100).toFixed(2)} mm` : $t`既定`}` +
         (L.plotStyle ? $t`\n印刷スタイル: ${L.plotStyle}` : '');
       name.addEventListener('click', () => {
         this.app.setCurrentLayer(L.name);
         this.app.focusCommand();
       });
+      const openSettings = (): void => {
+        void openLayerDialog(doc, L).then((r) => {
+          if (r) this.app.applyLayerSettings(L.name, r.change, r.loadLineType);
+          this.app.focusCommand();
+        });
+      };
+      name.addEventListener('dblclick', openSettings);
 
       // 線の太さ（AutoCAD の画層プロパティ管理の「線の太さ」の列）
       const lwText = L.lineWeight !== undefined && L.lineWeight >= 0 ? (L.lineWeight / 100).toFixed(2) : $t`既定`;
@@ -90,7 +98,11 @@ export class LayersPanel {
       cnt.className = 'layer-count';
       cnt.textContent = String(counts.get(L.name.toUpperCase()) ?? 0);
 
-      row.append(eye, lock, sw, name, lw, cnt);
+      // レイヤーの設定（色・線種・線の太さ・印刷スタイル）
+      const more = button('…', $t`レイヤーの設定（色・線種・線の太さ・印刷スタイル）`, openSettings);
+      more.className = 'icon layer-more';
+
+      row.append(eye, lock, sw, name, lw, cnt, more);
       list.appendChild(row);
     }
     el.appendChild(list);

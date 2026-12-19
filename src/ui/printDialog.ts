@@ -336,8 +336,9 @@ export function openPrintDialog(rec: RecordedDrawing, initial: PlotSettings, o: 
     const stb = isStb(t);
     const kind = stb ? 'STB' : 'CTB';
     // AutoCAD では、色従属の図面には CTB、名前の印刷スタイルの図面には STB しか使えない
+    // 色従属の図面でも、レイヤーの設定で印刷スタイル名を付けたときは、その名前で印刷する
     const mismatch = stb
-      ? named
+      ? named || usedStyles.some((n) => n.toUpperCase() !== 'NORMAL')
         ? ''
         : $t`この図面は色従属（CTB 用）の図面なので、印刷スタイル名が付いていません。すべて「Normal」で印刷します。`
       : named

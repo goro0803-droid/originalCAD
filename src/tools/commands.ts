@@ -37,6 +37,7 @@ import {
   SelectSimilarTool,
   StretchTool,
 } from './more2.ts';
+import { LtScaleTool } from './ltscale.ts';
 import type { Host, Tool } from './tool.ts';
 import { $t } from '../i18n/index.ts';
 
@@ -162,6 +163,7 @@ export const COMMANDS: CommandDef[] = [
   { id: 'hpgl', names: ['HPGL', 'EXPORTHPGL', 'HPGL出力', 'PLT'], label: $t`HPGL 出力`, run: (h) => h.printDrawing('hpgl') },
   { id: 'batch', names: ['BATCH', 'CONVERT', 'まとめて変換', '一括変換'], label: $t`まとめて変換`, run: (h) => h.batchConvert() },
   { id: 'lwdisplay', names: ['LWDISPLAY', 'LWEIGHT', 'LWT', 'LW', '線の太さ', '線の太さの表示'], label: $t`線の太さの表示の切り替え`, run: (h) => h.toggleLineweights() },
+  { id: 'ltscale', names: ['LTSCALE', 'LTS', '線種の尺度', '線種尺度'], label: $t`線種の尺度`, run: (h) => new LtScaleTool(h) },
   { id: 'options', names: ['OPTIONS', 'OP', 'LANG', 'オプション', '言語'], label: $t`オプション（言語）`, run: (h) => h.options() },
   { id: 'help', names: ['HELP', '?', 'ヘルプ'], label: $t`ヘルプ`, run: (h) => h.showHelp() },
 ];

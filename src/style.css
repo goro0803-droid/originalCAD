@@ -332,6 +332,53 @@ html[lang='en'] #main:has(#ad-slot:not([hidden])) {
 .lweight-label {
   font-variant-numeric: tabular-nums;
 }
+.layer-row .layer-more {
+  width: 16px;
+  font-weight: 700;
+}
+.layer-row .layer-more:hover {
+  color: var(--text);
+}
+/* レイヤーの設定画面 */
+.dlg.dlg-layer {
+  width: min(440px, calc(100vw - 32px));
+}
+.layer-dlg-label {
+  min-width: 6.5em;
+}
+.layer-dlg-color,
+.layer-dlg-ps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.layer-dlg-color .num {
+  width: 64px;
+}
+.ltype-list {
+  max-height: min(260px, 40vh);
+}
+.ltype-sample {
+  flex: none;
+}
+.ltype-name {
+  flex: none;
+  min-width: 7.5em;
+}
+.ltype-desc {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ltype-group {
+  padding: 6px 10px 2px;
+  font-size: 11px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  margin-top: 2px;
+}
 .layer-count {
   color: var(--muted);
   font-size: 11px;

@@ -2,7 +2,7 @@
  * アプリ本体。マウス・キーボード・コマンドライン・ツール・描画・パネルをつなぐ。
  */
 import { boxFromPoints, boxValid, type BBox } from '../core/bbox.ts';
-import { CadDocument, type Layer } from '../core/document.ts';
+import { CadDocument, type Layer, type LineTypeDef } from '../core/document.ts';
 import { baseProps, type Entity, type EntityBase, type HatchEntity, type ViewportEntity } from '../core/entities.ts';
 import {
   ensureLayouts,
@@ -1014,6 +1014,19 @@ export class App implements CommandHost {
     const L = this.doc.getLayer(name);
     if (!L) return;
     this.commit($t`レイヤー変更`, (ed) => ed.setLayer(name, { ...L, ...change }));
+  }
+
+  /**
+   * レイヤーの設定画面の結果をまとめて反映する（1 回の「元に戻す」）。
+   * loadLineType = 図面にまだ無い標準の線種（あれば図面に読み込んでから使う）
+   */
+  applyLayerSettings(name: string, change: Partial<Layer>, loadLineType?: LineTypeDef): void {
+    const L = this.doc.getLayer(name);
+    if (!L) return;
+    this.commit($t`レイヤー変更`, (ed) => {
+      if (loadLineType && !this.doc.getLineType(loadLineType.name)) ed.setLineType(loadLineType.name, loadLineType);
+      ed.setLayer(name, { ...L, ...change });
+    });
   }
 
   addLayer(name: string): void {

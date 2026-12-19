@@ -822,7 +822,7 @@ export const EN: Record<string, string> = {
   "クリックでロック": "Click to lock",
   "色番号 {}（クリックで変更）": "Color {} (click to change)",
   "色番号（1〜255）  1=赤 2=黄 3=緑 4=シアン 5=青 6=マゼンタ 7=白/黒": "Color number (1–255)  1=red 2=yellow 3=green 4=cyan 5=blue 6=magenta 7=white/black",
-  "{}（クリックで現在のレイヤーにする）\n線種: {}": "{} (click to make current)\nLinetype: {}",
+  "{}（クリックで現在のレイヤーにする。ダブルクリックでレイヤーの設定）\n線種: {}": "{0} (click to make current, double-click for layer settings)\nLinetype: {1}",
   "\n線の太さ: {}": "\nLineweight: {}",
   "\n印刷スタイル: {}": "\nPlot style: {}",
   // src/ui/layoutDialog.ts
@@ -1327,4 +1327,21 @@ export const EN: Record<string, string> = {
   "線の太さ（レイヤー「{}」）": "Lineweight (layer \"{0}\")",
   "元の値: {}　新しい値: {}": "Original: {0}   New: {1}",
   "既定（0.25 mm）": "Default (0.25 mm)",
+
+  // ---- 0.31.0: レイヤーの設定（色・線種・線の太さ・印刷スタイル）
+  "レイヤーの設定（{}）": "Layer settings ({0})",
+  "レイヤーの設定（色・線種・線の太さ・印刷スタイル）": "Layer settings (color, linetype, lineweight, plot style)",
+  "1〜255 の番号": "Number 1-255",
+  "このレイヤーはトゥルーカラーです。色番号を変えると、色番号の色になります。": "This layer uses a true color. Changing the color number replaces it with the indexed color.",
+  "（図面に定義がない線種）": "(not defined in this drawing)",
+  "標準の線種（選ぶと図面に読み込みます）": "Standard linetypes (loaded into the drawing when chosen)",
+  "その他（名前を入力）…": "Other (type a name)...",
+  "印刷スタイル名は、印刷の画面で印刷スタイル表（STB）を選んだときに使います。": "Plot style names are used when you choose a plot style table (STB) in the Print dialog.",
+  "この図面は色従属（CTB 用）の図面です。印刷スタイル名は、この CAD で STB を選んで印刷するときに使います（AutoCAD では、色従属の図面の印刷スタイル名は使われません）。": "This is a color-dependent (CTB) drawing. Plot style names are used when you print with an STB in this CAD (AutoCAD ignores plot style names in color-dependent drawings).",
+  "色番号は 1〜255 で入れてください": "Enter a color number from 1 to 255",
+  "印刷スタイル名を入れてください": "Enter a plot style name",
+  "線種の尺度": "Linetype scale",
+  "新しい線種の尺度を入力 <{}>": "Enter new linetype scale factor <{0}>",
+  "0 より大きい数を入れてください": "Enter a number greater than 0",
+  "線種の尺度: {}": "Linetype scale: {0}",
 };

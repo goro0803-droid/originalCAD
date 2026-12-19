@@ -1,7 +1,7 @@
 {
   "name": "original-cad",
   "private": true,
-  "version": "0.30.0",
+  "version": "0.31.0",
   "description": "ブラウザと Windows で使える 2D CAD（DXF・DWG・JWW・SXF）",
   "license": "GPL-3.0-or-later",
   "type": "module",

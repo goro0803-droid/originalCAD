@@ -2,7 +2,7 @@
  * 元に戻す（Undo）／やり直し（Redo）。
  * 図形の追加・削除・置き換えとレイヤー変更を「操作」として記録する。
  */
-import type { BlockDef, CadDocument, Layer } from './document.ts';
+import type { BlockDef, CadDocument, Layer, LineTypeDef } from './document.ts';
 import { key } from './document.ts';
 import type { Entity } from './entities.ts';
 import type { LayoutDef } from './layout.ts';
@@ -12,8 +12,10 @@ type Op =
   | { t: 'remove'; items: { e: Entity; index: number }[] }
   | { t: 'replace'; pairs: [Entity, Entity][] }
   | { t: 'layer'; name: string; before: Layer | null; after: Layer | null }
+  | { t: 'ltype'; name: string; before: LineTypeDef | null; after: LineTypeDef | null }
   | { t: 'block'; name: string; before: BlockDef | null; after: BlockDef | null }
-  | { t: 'layouts'; before: LayoutDef[]; after: LayoutDef[] };
+  | { t: 'layouts'; before: LayoutDef[]; after: LayoutDef[] }
+  | { t: 'ltscale'; before: number; after: number };
 
 const cloneLayouts = (l: LayoutDef[]): LayoutDef[] => l.map((x) => ({ ...x }));
 
@@ -59,12 +61,28 @@ export class Editor {
     this.ops.push({ t: 'layer', name, before, after: after ? { ...after } : null });
   }
 
+  /** 線種の追加・変更（after=null で削除）。標準の線種を図面に読み込むときに使う */
+  setLineType(name: string, after: LineTypeDef | null): void {
+    const cur = this.doc.lineTypes.get(key(name));
+    const before = cur ? { ...cur, pattern: [...cur.pattern] } : null;
+    if (after) this.doc.lineTypes.set(key(after.name), { ...after, pattern: [...after.pattern] });
+    else this.doc.lineTypes.delete(key(name));
+    this.ops.push({ t: 'ltype', name, before, after: after ? { ...after, pattern: [...after.pattern] } : null });
+  }
+
   /** ブロック定義の追加・変更（after=null で削除）。外部参照の読み込み・バインドなどで使う */
   setBlock(name: string, after: BlockDef | null): void {
     const before = this.doc.blocks.get(key(name)) ?? null;
     this.doc.blocks.delete(key(name));
     if (after) this.doc.blocks.set(key(after.name), after);
     this.ops.push({ t: 'block', name, before, after });
+  }
+
+  /** 線種の尺度（LTSCALE）を変える */
+  setLtScale(after: number): void {
+    const before = this.doc.header.ltScale;
+    this.doc.header.ltScale = after;
+    this.ops.push({ t: 'ltscale', before, after });
   }
 
   /** レイアウトの一覧（名前・用紙・順）を変える */
@@ -100,12 +118,19 @@ function revert(doc: CadDocument, op: Op): void {
       if (op.after) doc.layers.delete(key(op.after.name));
       if (op.before) doc.layers.set(key(op.before.name), { ...op.before });
       break;
+    case 'ltype':
+      if (op.after) doc.lineTypes.delete(key(op.after.name));
+      if (op.before) doc.lineTypes.set(key(op.before.name), { ...op.before });
+      break;
     case 'block':
       if (op.after) doc.blocks.delete(key(op.after.name));
       if (op.before) doc.blocks.set(key(op.before.name), op.before);
       break;
     case 'layouts':
       doc.layouts = cloneLayouts(op.before);
+      break;
+    case 'ltscale':
+      doc.header.ltScale = op.before;
       break;
   }
 }
@@ -127,12 +152,19 @@ function reapply(doc: CadDocument, op: Op): void {
       if (op.before) doc.layers.delete(key(op.before.name));
       if (op.after) doc.layers.set(key(op.after.name), { ...op.after });
       break;
+    case 'ltype':
+      if (op.before) doc.lineTypes.delete(key(op.before.name));
+      if (op.after) doc.lineTypes.set(key(op.after.name), { ...op.after });
+      break;
     case 'block':
       if (op.before) doc.blocks.delete(key(op.before.name));
       if (op.after) doc.blocks.set(key(op.after.name), op.after);
       break;
     case 'layouts':
       doc.layouts = cloneLayouts(op.after);
+      break;
+    case 'ltscale':
+      doc.header.ltScale = op.after;
       break;
   }
 }
