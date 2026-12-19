@@ -379,6 +379,28 @@ html[lang='en'] #main:has(#ad-slot:not([hidden])) {
   border-top: 1px solid var(--border);
   margin-top: 2px;
 }
+.ltype-note {
+  flex: none;
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* 線種ファイル（.lin）から読み込む線種を選ぶ画面 */
+.dlg.dlg-linload {
+  width: min(560px, calc(100vw - 32px));
+}
+.ltype-load-list {
+  max-height: min(360px, 50vh);
+}
+.ltype-load-list .lweight-row {
+  gap: 10px;
+}
+.ltype-load-list input[type='checkbox'] {
+  flex: none;
+  margin: 0;
+}
 .layer-count {
   color: var(--muted);
   font-size: 11px;

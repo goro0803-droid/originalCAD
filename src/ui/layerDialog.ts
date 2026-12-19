@@ -2,6 +2,7 @@
  * レイヤーの設定画面（AutoCAD の画層プロパティ管理の 1 行分にあたる）。
  * 色・線種・線の太さ・印刷スタイル名をまとめて変える。
  * 線種は見本の線つきの一覧から選び、図面にまだ無い標準の線種も選べる（選ぶと図面に読み込む）。
+ * 線種ファイル（.lin）からも読み込める。
  */
 import { aciToCss } from '../core/aci.ts';
 import { STANDARD_LINETYPES, key, type CadDocument, type Layer, type LineTypeDef } from '../core/document.ts';
@@ -9,38 +10,20 @@ import { LINEWEIGHTS } from '../core/entities.ts';
 import { isStb, loadStoredTables } from '../plot/ctb.ts';
 import { el } from './dom.ts';
 import { lineweightLabel } from './lineweightDialog.ts';
+import { chooseLinFile, drawSample, openLinLoadDialog } from './linetypeDialog.ts';
 import { $t } from '../i18n/index.ts';
 
 export interface LayerDialogResult {
   change: Partial<Layer>;
-  /** 図面にまだ無い標準の線種を選んだとき、その定義（図面に読み込む） */
-  loadLineType?: LineTypeDef;
+  /**
+   * 図面に読み込む線種（同じ名前があれば置き換える）。
+   * ファイルから読み込んだ線種と、図面にまだ無い標準の線種を選んだときのその線種
+   */
+  loadLineTypes: LineTypeDef[];
 }
 
-/**
- * 線種のパターン（図面単位。正=線・負=空白・0=点）を、見本を描くための setLineDash の値（ピクセル）にする。
- * 1 回のくり返しが 24〜100 ピクセルに収まるように縮める。実線は null
- */
-export function sampleDash(pattern: number[]): number[] | null {
-  const total = pattern.reduce((s, v) => s + Math.abs(v), 0);
-  if (!pattern.length || total <= 0) return null;
-  const k = Math.min(100, Math.max(24, total * (96 / 25.4) * 0.5)) / total;
-  const seq: number[] = [];
-  let lastDash: boolean | null = null;
-  for (const v of pattern) {
-    const isDash = v >= 0;
-    const l = isDash ? Math.max(1, v * k) : -v * k; // 点（0）は 1 ピクセル
-    if (lastDash === null && !isDash) {
-      seq.push(0);
-      lastDash = true;
-    }
-    if (lastDash === isDash) seq[seq.length - 1] += l;
-    else seq.push(l);
-    lastDash = isDash;
-  }
-  if (seq.length % 2 === 1) seq.push(0);
-  return seq.map((v) => Math.round(v * 10) / 10);
-}
+export { sampleDash } from './linetypeDialog.ts';
+
 
 /** 印刷スタイル名の候補: Normal・覚えている STB の名前・図面で使っている名前（同じ名前は 1 つ） */
 export function plotStyleCandidates(doc: CadDocument, stbNames: string[]): string[] {
@@ -56,27 +39,6 @@ export function plotStyleCandidates(doc: CadDocument, stbNames: string[]): strin
   for (const l of doc.layers.values()) add(l.plotStyle);
   for (const e of doc.entities) add(e.plotStyle);
   return [...out.values()];
-}
-
-/** 線種の見本の線を描く */
-function drawSample(c: HTMLCanvasElement, pattern: number[]): void {
-  const dpr = window.devicePixelRatio || 1;
-  const w = 120;
-  const h = 12;
-  c.width = Math.round(w * dpr);
-  c.height = Math.round(h * dpr);
-  c.style.width = `${w}px`;
-  c.style.height = `${h}px`;
-  const g = c.getContext('2d');
-  if (!g) return;
-  g.scale(dpr, dpr);
-  g.strokeStyle = getComputedStyle(c).color || '#ddd';
-  g.lineWidth = 1.5;
-  g.setLineDash(sampleDash(pattern) ?? []);
-  g.beginPath();
-  g.moveTo(2, h / 2);
-  g.lineTo(w - 2, h / 2);
-  g.stroke();
 }
 
 export function openLayerDialog(doc: CadDocument, L: Layer): Promise<LayerDialogResult | null> {
@@ -121,22 +83,23 @@ export function openLayerDialog(doc: CadDocument, L: Layer): Promise<LayerDialog
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', $t`線種`);
   list.tabIndex = 0;
-  type Item = { lt: LineTypeDef; load: boolean };
+  /** load: chosen=選んだときだけ図面に読み込む（標準の線種） / always=必ず読み込む（ファイルから読み込んだ線種） */
+  type Item = { lt: LineTypeDef; load: false | 'chosen' | 'always' };
   const items: Item[] = [...doc.lineTypes.values()].map((lt) => ({ lt, load: false }));
   if (!doc.getLineType(L.lineType)) items.push({ lt: { name: L.lineType, description: $t`（図面に定義がない線種）`, pattern: [] }, load: false });
   const loadable = STANDARD_LINETYPES.filter((lt) => !doc.lineTypes.has(key(lt.name)));
   let chosenLt = items.find((i) => key(i.lt.name) === key(L.lineType)) ?? items[0];
-  const ltRows = new Map<Item, HTMLElement>();
-  const order: Item[] = [];
+  const ltRows = new Map<Item, { row: HTMLElement; canvas: HTMLCanvasElement; desc: HTMLElement }>();
+  const itemOf = new Map<Element, Item>();
   const selectLt = (it: Item, scroll = false): void => {
     chosenLt = it;
     for (const [k, r] of ltRows) {
-      r.classList.toggle('on', k === it);
-      r.setAttribute('aria-selected', String(k === it));
+      r.row.classList.toggle('on', k === it);
+      r.row.setAttribute('aria-selected', String(k === it));
     }
-    if (scroll) ltRows.get(it)?.scrollIntoView({ block: 'nearest' });
+    if (scroll) ltRows.get(it)?.row.scrollIntoView({ block: 'nearest' });
   };
-  const addLtRow = (it: Item): void => {
+  const addLtRow = (it: Item, parent: HTMLElement): void => {
     const r = el('div', 'lweight-row');
     r.setAttribute('role', 'option');
     const c = el('canvas', 'ltype-sample');
@@ -149,25 +112,82 @@ export function openLayerDialog(doc: CadDocument, L: Layer): Promise<LayerDialog
       selectLt(it);
       form.requestSubmit();
     });
-    ltRows.set(it, r);
-    order.push(it);
-    list.appendChild(r);
+    ltRows.set(it, { row: r, canvas: c, desc });
+    itemOf.set(r, it);
+    parent.appendChild(r);
     // 見本は画面に出てから（色を読むため）描く
     queueMicrotask(() => drawSample(c, it.lt.pattern));
   };
-  for (const it of items) addLtRow(it);
+  for (const it of items) addLtRow(it, list);
+  // ファイルから読み込んだ線種の場所（標準の線種より上）
+  const fileGroup = el('div');
+  list.appendChild(fileGroup);
   if (loadable.length) {
     list.appendChild(el('div', 'ltype-group', $t`標準の線種（選ぶと図面に読み込みます）`));
-    for (const lt of loadable) addLtRow({ lt: { ...lt, pattern: [...lt.pattern] }, load: true });
+    for (const lt of loadable) addLtRow({ lt: { ...lt, pattern: [...lt.pattern] }, load: 'chosen' }, list);
   }
   list.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
+    const order = [...list.querySelectorAll('.lweight-row')].map((r) => itemOf.get(r)).filter((i): i is Item => !!i);
     const i = order.indexOf(chosenLt);
     const j = Math.min(order.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)));
     selectLt(order[j], true);
   });
   form.appendChild(list);
+
+  // 線種ファイル（.lin）から読み込む
+  const fromFile = el('button', undefined, $t`ファイルから読み込む…`);
+  fromFile.type = 'button';
+  const ltErr = el('span', 'dlg-error');
+  fromFile.addEventListener('click', () => {
+    ltErr.textContent = '';
+    void (async () => {
+      try {
+        const f = await chooseLinFile();
+        if (!f) return;
+        const pending = [...ltRows.keys()].filter((i) => i.load === 'always').map((i) => i.lt);
+        const chosen = await openLinLoadDialog(doc, f.fileName, f.lin, pending);
+        if (!chosen) return;
+        let first: Item | null = null;
+        const head = (): void => {
+          if (!fileGroup.childElementCount) fileGroup.appendChild(el('div', 'ltype-group', $t`ファイルから読み込む線種`));
+        };
+        for (const lt of chosen) {
+          // 一覧にある名前は置き換え、無い名前は足す
+          let it = [...ltRows.keys()].find((i) => key(i.lt.name) === key(lt.name));
+          if (it) {
+            const wasStandard = it.load === 'chosen';
+            it.lt = lt;
+            it.load = 'always';
+            const r = ltRows.get(it);
+            if (r) {
+              r.desc.textContent = lt.description;
+              r.row.title = lt.description ? `${lt.name}  ${lt.description}` : lt.name;
+              drawSample(r.canvas, lt.pattern);
+              // 標準の線種の欄から、ファイルから読み込む線種の欄へ移す
+              if (wasStandard) {
+                head();
+                fileGroup.appendChild(r.row);
+              }
+            }
+          } else {
+            head();
+            it = { lt, load: 'always' };
+            addLtRow(it, fileGroup);
+          }
+          first ??= it;
+        }
+        if (first) selectLt(first, true);
+        list.focus();
+      } catch (e) {
+        ltErr.textContent = e instanceof Error ? e.message : String(e);
+      }
+    })();
+  });
+  const ltTools = el('div', 'dlg-row');
+  ltTools.append(fromFile, ltErr);
+  form.appendChild(ltTools);
 
   // ---- 線の太さ
   const lw = el('select');
@@ -249,7 +269,8 @@ export function openLayerDialog(doc: CadDocument, L: Layer): Promise<LayerDialog
     const newPs = psName.toUpperCase() === 'NORMAL' ? undefined : psName;
     const oldPs = L.plotStyle && L.plotStyle.toUpperCase() !== 'NORMAL' ? L.plotStyle : undefined;
     if ((newPs ?? '').toUpperCase() !== (oldPs ?? '').toUpperCase()) change.plotStyle = newPs;
-    result = { change, loadLineType: chosenLt.load && change.lineType ? chosenLt.lt : undefined };
+    const loadLineTypes = [...ltRows.keys()].filter((i) => i.load === 'always' || (i === chosenLt && i.load === 'chosen' && change.lineType)).map((i) => i.lt);
+    result = { change, loadLineTypes };
     // form method="dialog" なので、このあと閉じる
     if (!e.submitter) {
       e.preventDefault();
@@ -266,7 +287,7 @@ export function openLayerDialog(doc: CadDocument, L: Layer): Promise<LayerDialog
   return new Promise((resolve) => {
     dlg.addEventListener('close', () => {
       dlg.remove();
-      resolve(dlg.returnValue === 'ok' && result && Object.keys(result.change).length ? result : null);
+      resolve(dlg.returnValue === 'ok' && result && (Object.keys(result.change).length || result.loadLineTypes.length) ? result : null);
     });
   });
 }

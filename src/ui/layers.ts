@@ -78,7 +78,7 @@ export class LayersPanel {
       });
       const openSettings = (): void => {
         void openLayerDialog(doc, L).then((r) => {
-          if (r) this.app.applyLayerSettings(L.name, r.change, r.loadLineType);
+          if (r) this.app.applyLayerSettings(L.name, r.change, r.loadLineTypes);
           this.app.focusCommand();
         });
       };

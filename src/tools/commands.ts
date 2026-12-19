@@ -66,6 +66,8 @@ export interface CommandHost extends Host {
   options(): Promise<void>;
   /** 線の太さの表示の切り替え（LWDISPLAY） */
   toggleLineweights(): void;
+  /** 線種の管理（LINETYPE） */
+  linetypeManager(): Promise<void>;
 }
 
 export interface CommandDef {
@@ -163,6 +165,7 @@ export const COMMANDS: CommandDef[] = [
   { id: 'hpgl', names: ['HPGL', 'EXPORTHPGL', 'HPGL出力', 'PLT'], label: $t`HPGL 出力`, run: (h) => h.printDrawing('hpgl') },
   { id: 'batch', names: ['BATCH', 'CONVERT', 'まとめて変換', '一括変換'], label: $t`まとめて変換`, run: (h) => h.batchConvert() },
   { id: 'lwdisplay', names: ['LWDISPLAY', 'LWEIGHT', 'LWT', 'LW', '線の太さ', '線の太さの表示'], label: $t`線の太さの表示の切り替え`, run: (h) => h.toggleLineweights() },
+  { id: 'linetype', names: ['LINETYPE', 'LT', 'LTYPE', '線種', '線種の管理', '線種管理'], label: $t`線種の管理`, run: (h) => h.linetypeManager() },
   { id: 'ltscale', names: ['LTSCALE', 'LTS', '線種の尺度', '線種尺度'], label: $t`線種の尺度`, run: (h) => new LtScaleTool(h) },
   { id: 'options', names: ['OPTIONS', 'OP', 'LANG', 'オプション', '言語'], label: $t`オプション（言語）`, run: (h) => h.options() },
   { id: 'help', names: ['HELP', '?', 'ヘルプ'], label: $t`ヘルプ`, run: (h) => h.showHelp() },

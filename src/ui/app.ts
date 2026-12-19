@@ -86,6 +86,7 @@ import { boxIntersects } from '../core/bbox.ts';
 import { suggestJwwLayout } from '../io/jww/writer.ts';
 import { $t, currentLang, rememberReopen, saveLang } from '../i18n/index.ts';
 import { openOptionsDialog } from './optionsDialog.ts';
+import { openLinetypeManager } from './linetypeDialog.ts';
 
 export interface AppElements {
   canvas: HTMLCanvasElement;
@@ -1018,15 +1019,31 @@ export class App implements CommandHost {
 
   /**
    * レイヤーの設定画面の結果をまとめて反映する（1 回の「元に戻す」）。
-   * loadLineType = 図面にまだ無い標準の線種（あれば図面に読み込んでから使う）
+   * loadLineTypes = 図面に読み込む線種（同じ名前があれば置き換える）
    */
-  applyLayerSettings(name: string, change: Partial<Layer>, loadLineType?: LineTypeDef): void {
+  applyLayerSettings(name: string, change: Partial<Layer>, loadLineTypes: LineTypeDef[] = []): void {
     const L = this.doc.getLayer(name);
     if (!L) return;
     this.commit($t`レイヤー変更`, (ed) => {
-      if (loadLineType && !this.doc.getLineType(loadLineType.name)) ed.setLineType(loadLineType.name, loadLineType);
-      ed.setLayer(name, { ...L, ...change });
+      for (const lt of loadLineTypes) ed.setLineType(lt.name, lt);
+      if (Object.keys(change).length) ed.setLayer(name, { ...L, ...change });
     });
+    if (loadLineTypes.length) this.log($t`線種を ${loadLineTypes.length} 個読み込みました: ${loadLineTypes.map((l) => l.name).join(', ')}`);
+  }
+
+  /** 線種の管理（LINETYPE・LT）。読み込み・削除・線種の尺度をまとめて反映する（1 回の「元に戻す」） */
+  async linetypeManager(): Promise<void> {
+    const r = await openLinetypeManager(this.doc, (msg) => this.log(msg, 'error'));
+    if (r) {
+      this.commit($t`線種の管理`, (ed) => {
+        for (const n of r.remove) ed.setLineType(n, null);
+        for (const lt of r.load) ed.setLineType(lt.name, lt);
+        if (r.ltScale !== this.doc.header.ltScale) ed.setLtScale(r.ltScale);
+      });
+      if (r.load.length) this.log($t`線種を ${r.load.length} 個読み込みました: ${r.load.map((l) => l.name).join(', ')}`);
+      if (r.remove.length) this.log($t`線種を ${r.remove.length} 個削除しました: ${r.remove.join(', ')}`);
+    }
+    this.focusCommand();
   }
 
   addLayer(name: string): void {
