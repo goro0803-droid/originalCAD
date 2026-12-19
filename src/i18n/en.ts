@@ -1374,4 +1374,19 @@ export const EN: Record<string, string> = {
   "この線種は使っていないので、削除できます。": "This linetype is not used and can be deleted.",
   "図面全体の破線・一点鎖線の間隔の倍率（LTSCALE）。1/100 の図面では 100 前後にします。": "Scale factor for dash spacing in the whole drawing (LTSCALE). Use about 100 for a 1:100 drawing.",
   "線種の尺度は 0 より大きい数を入れてください": "Enter a linetype scale greater than 0",
+
+  // ---- 0.33.0: グリップ編集
+  "（複写）": " (copy)",
+  "[基点(B)/複写(C)/元に戻す(U)/終了(X)]": "[Base point(B)/Copy(C)/Undo(U)/eXit(X)]",
+  "[基点(B)/複写(C)/終了(X)]": "[Base point(B)/Copy(C)/eXit(X)]",
+  "ストレッチ先の点を指定 {}（Enter で次の操作）:": "Specify stretch point {0} (Enter for next mode):",
+  "移動先の点を指定 {}（Enter で次の操作）:": "Specify move point {0} (Enter for next mode):",
+  "回転角度を指定（数値は度） {}（Enter で次の操作）:": "Specify rotation angle (degrees) {0} (Enter for next mode):",
+  "尺度を指定（数値も可） {}（Enter で次の操作）:": "Specify scale factor {0} (Enter for next mode):",
+  "対称軸の 2 点目を指定 {}（Enter で次の操作）:": "Specify second point of mirror line {0} (Enter for next mode):",
+  "取り消す複写がありません": "No copy to undo",
+  "尺度は 0 より大きい数を入れてください": "Enter a scale factor greater than 0",
+  "このグリップは動かせません": "This grip cannot be moved",
+  "その点では操作できません": "Cannot use that point",
+  "グリップ編集": "Grip edit",
 };

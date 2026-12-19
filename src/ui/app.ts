@@ -66,6 +66,8 @@ import { loadHatch, openHatchDialog, saveHatch } from './hatchDialog.ts';
 import { HatchTool } from '../tools/hatch.ts';
 import { TextEditTool } from '../tools/dimedit.ts';
 import { XrefInsertTool } from '../tools/xref.ts';
+import { GripTool } from '../tools/grip.ts';
+import { entityGrips, GRIP_OBJECT_LIMIT, sameGrip } from '../core/grips.ts';
 import {
   bindXref,
   clearXref,
@@ -104,6 +106,12 @@ export interface AppElements {
 const HIGHLIGHT = '#4da3ff';
 const PREVIEW = '#ffd54a';
 const SNAP_COLOR = '#3ddc84';
+/** グリップの色（AutoCAD と同じく、ふだんは青・カーソルを重ねると緑・つかんだものは赤） */
+const GRIP_COLOR = '#2f6bff';
+const GRIP_HOVER = '#22c55e';
+const GRIP_HOT = '#ff3b30';
+/** グリップの四角の半分の大きさ（ピクセル） */
+const GRIP_HALF = 4;
 const A3: { minX: number; minY: number; maxX: number; maxY: number } = { minX: 0, minY: 0, maxX: 420, maxY: 297 };
 
 /** 線の太さを表示するとき、モデルで線の太さ 1 mm を何ピクセルで描くか（96 dpi の画面の実寸。0.25 mm が 1 ピクセル、0.5 mm が 2 ピクセル） */
@@ -144,7 +152,9 @@ export class App implements CommandHost {
   private dlKey = '';
   private selDl: DisplayList | null = null;
   private origin: Vec2 = { x: 0, y: 0 };
-  private drag: { sx: number; sy: number; button: number; moved: boolean; shift: boolean; vp?: boolean } | null = null;
+  private drag: { sx: number; sy: number; button: number; moved: boolean; shift: boolean; vp?: boolean; grip?: boolean } | null = null;
+  /** 選んだ図形のグリップの位置（図面・選択が変わったら作り直す） */
+  private gripCache: { key: string; pts: Vec2[] } | null = null;
   private frameRequested = false;
   private measure: Measure;
   private layersPanel: LayersPanel;
@@ -1232,6 +1242,15 @@ export class App implements CommandHost {
         // ビューポートの中を動かしている間は、図形を選ばない
         return;
       }
+      // 選んだ図形のグリップをクリックしたら、グリップ編集を始める（そのままドラッグして離してもよい）
+      if (!this.tool && !e.shiftKey) {
+        const gp = this.gripAt(sp);
+        if (gp) {
+          this.startTool(new GripTool(this, gp, 1e-9 * (1 + Math.abs(gp.x) + Math.abs(gp.y))));
+          this.drag = { sx: sp.x, sy: sp.y, button: 0, moved: false, shift: false, grip: true };
+          return;
+        }
+      }
       const t = this.tool;
       if (t && !t.selecting) {
         t.point(t.wantsPoint() ? this.effectivePoint() : this.cursorWorld);
@@ -1270,7 +1289,13 @@ export class App implements CommandHost {
         this.focusCommand();
         return;
       }
-      if (d?.button === 0) {
+      if (d?.grip) {
+        // グリップをドラッグして離したら、そこへ動かす
+        if (d.moved && this.tool instanceof GripTool) {
+          this.tool.point(this.effectivePoint());
+          this.afterInput();
+        }
+      } else if (d?.button === 0) {
         const shift = d.shift || e.shiftKey;
         if (d.moved) {
           const a = this.view.toWorld(d.sx, d.sy);
@@ -1495,6 +1520,7 @@ export class App implements CommandHost {
 
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.drawSelectionWindow();
+    this.drawGrips();
     this.drawSnapMarker();
     this.drawCursor();
   }
@@ -1867,6 +1893,58 @@ export class App implements CommandHost {
     g.lineWidth = 1;
     g.strokeRect(x + 0.5, y + 0.5, w, h);
     g.setLineDash([]);
+  }
+
+  /** 選んだ図形のグリップの位置（多すぎるとき・ビューポートの中を動かしているときは出さない） */
+  private gripPoints(): Vec2[] {
+    if (!this.selection.size || this.selection.size > GRIP_OBJECT_LIMIT || this.vpEdit) return [];
+    if (this.tool && !(this.tool instanceof GripTool)) return [];
+    const key = `${this.doc.version}|${this.space}|${[...this.selection].join(',')}`;
+    if (this.gripCache?.key === key) return this.gripCache.pts;
+    const pts: Vec2[] = [];
+    for (const e of this.selectedEntities()) {
+      if (!inSpace(e, this.space)) continue;
+      for (const g of entityGrips(e, this.doc, this.settings.dim)) pts.push(g.p);
+    }
+    this.gripCache = { key, pts };
+    return pts;
+  }
+
+  /** 画面の点 sp に重なるグリップ（いちばん近いもの） */
+  private gripAt(sp: Vec2): Vec2 | null {
+    let best: Vec2 | null = null;
+    let bd = GRIP_HALF + 2;
+    for (const p of this.gripPoints()) {
+      const q = this.view.toScreen(p);
+      const d = Math.max(Math.abs(q.x - sp.x), Math.abs(q.y - sp.y));
+      if (d <= bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  private drawGrips(): void {
+    const pts = this.gripPoints();
+    if (!pts.length) return;
+    const g = this.g;
+    const hot = this.tool instanceof GripTool ? this.tool.hotPoint : null;
+    const hover = !this.tool && this.cursorScreen && !this.drag ? this.gripAt(this.cursorScreen) : null;
+    const tol = hot ? 1e-9 * (1 + Math.abs(hot.x) + Math.abs(hot.y)) : 0;
+    const w = this.view.width;
+    const h = this.view.height;
+    g.lineWidth = 1;
+    g.strokeStyle = this.isDark() ? '#0b0e12' : '#ffffff';
+    for (const p of pts) {
+      const q = this.view.toScreen(p);
+      if (q.x < -GRIP_HALF || q.y < -GRIP_HALF || q.x > w + GRIP_HALF || q.y > h + GRIP_HALF) continue;
+      g.fillStyle = hot && sameGrip(p, hot, tol) ? GRIP_HOT : hover && p === hover ? GRIP_HOVER : GRIP_COLOR;
+      const x = Math.round(q.x) - GRIP_HALF;
+      const y = Math.round(q.y) - GRIP_HALF;
+      g.fillRect(x, y, GRIP_HALF * 2, GRIP_HALF * 2);
+      g.strokeRect(x + 0.5, y + 0.5, GRIP_HALF * 2 - 1, GRIP_HALF * 2 - 1);
+    }
   }
 
   private drawSnapMarker(): void {
