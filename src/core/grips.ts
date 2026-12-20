@@ -9,15 +9,19 @@
  * - 楕円: 中心（移動）・軸の端（その軸の長さを変える）
  * - スプライン: 通過点があれば通過点、なければ制御点（その点を動かす）
  * - 文字・複数行文字・点・ブロック参照: 挿入点（移動）。両端揃え・フィットの文字は両端（それぞれ動かす）
+ * - ブロック参照の属性: 属性の位置（その属性だけ動かす。見えない属性は出さない）
  * - ソリッド: 角（その角を動かす）
  * - 寸法: 補助線の起点（その点を動かして作り直す）・寸法線・寸法値（寸法線の位置を変えて作り直す）
- * - ハッチング・ビューポート: 中心（移動）
+ * - ハッチング: 中心（移動）
+ * - ビューポート: 中心（移動）・枠の角（向かいの角を止めて大きさを変える。縮尺と、用紙の上の図面の位置は変えない）
+ *
+ * ポリラインは AutoCAD の多機能グリップと同じく、頂点の追加・削除、区間の円弧・直線の切り替えもできる（polyAddVertex など）
  */
 import type { CadDocument } from './document.ts';
 import { DIM_ALIGNED, DIM_ANGULAR, DIM_DIAMETER, DIM_LINEAR, DIM_RADIUS, canRebuild, inferDimStyle, rebuildDimension, type DimStyle } from './dimension.ts';
 import { fitSplineControl, ellipsePoint } from './curves.ts';
-import type { Entity, PolyVertex } from './entities.ts';
-import { arcFrom3, bulgeToArc, cross, dist, len, mid, mul, polar, sub, sweepAngle, translate, type Vec2 } from './geometry.ts';
+import type { Entity, PolylineEntity, PolyVertex, TextEntity, ViewportEntity } from './entities.ts';
+import { add, applyVec, arcFrom3, bulgeToArc, cross, dist, len, mid, mul, polar, rotation, sub, sweepAngle, translate, type Vec2 } from './geometry.ts';
 import { transformEntity } from './transform.ts';
 
 export interface Grip {
@@ -189,8 +193,22 @@ export function entityGrips(e: Entity, doc: CadDocument, dimStyle: DimStyle): Gr
     }
     case 'mtext':
     case 'point':
-    case 'insert':
       return [moveGrip(e, e.p)];
+    case 'insert': {
+      const out: Grip[] = [moveGrip(e, e.p)];
+      e.attribs.forEach((a, i) => {
+        if (a.invisible) return;
+        const at = attribAnchor(a);
+        out.push({
+          p: at,
+          stretch: (to) => {
+            const d = sub(to, at);
+            return { ...e, attribs: e.attribs.map((b, j) => (j === i ? moveText(b, d) : b)) };
+          },
+        });
+      });
+      return out;
+    }
     case 'solid':
       return e.pts.map((q, i) => ({ p: q, stretch: (to) => ({ ...e, pts: e.pts.map((r, j) => (j === i ? to : r)) }) }));
     case 'hatch': {
@@ -206,8 +224,16 @@ export function entityGrips(e: Entity, doc: CadDocument, dimStyle: DimStyle): Gr
       const c = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
       return [moveGrip(e, c)];
     }
-    case 'viewport':
-      return [moveGrip(e, e.c)];
+    case 'viewport': {
+      const out: Grip[] = [moveGrip(e, e.c)];
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        out.push({
+          p: { x: e.c.x + (sx * e.w) / 2, y: e.c.y + (sy * e.h) / 2 },
+          stretch: (to) => resizeViewport(e, { x: e.c.x - (sx * e.w) / 2, y: e.c.y - (sy * e.h) / 2 }, to),
+        });
+      }
+      return out;
+    }
     case 'dimension': {
       const k = e.dimType & 7;
       if (!canRebuild(e)) return [moveGrip(e, e.textPoint)];
@@ -231,6 +257,76 @@ export function entityGrips(e: Entity, doc: CadDocument, dimStyle: DimStyle): Gr
       return [];
     }
   }
+}
+
+/** 属性（文字）のグリップの位置: 揃えのある文字は揃えの点、ほかは挿入点 */
+function attribAnchor(a: TextEntity): Vec2 {
+  return (a.hAlign !== 0 || a.vAlign !== 0) && a.p2 ? a.p2 : a.p;
+}
+
+const moveText = (a: TextEntity, d: Vec2): TextEntity => ({ ...a, p: add(a.p, d), ...(a.p2 ? { p2: add(a.p2, d) } : {}) });
+
+/**
+ * ビューポートの枠を、角 fixed と角 to を対角とする大きさにする。
+ * 縮尺（用紙 1 mm あたりのモデルの長さ）と、用紙の上での図面の位置は変えない（AutoCAD と同じ）
+ */
+export function resizeViewport(v: ViewportEntity, fixed: Vec2, to: Vec2): ViewportEntity | null {
+  const w = Math.abs(to.x - fixed.x);
+  const h = Math.abs(to.y - fixed.y);
+  if (w < 1e-9 || h < 1e-9) return null;
+  const k = v.viewHeight > 0 && v.h > 0 ? v.h / v.viewHeight : 1;
+  const c = mid(fixed, to);
+  // 用紙の上の点 = c + 回転(twist)・k・(モデル - viewCenter)。c が動いた分だけ viewCenter をずらす
+  const dc = applyVec(rotation(-(v.twist || 0)), sub(c, v.c));
+  return { ...v, c, w, h, viewHeight: h / k, viewCenter: add(v.viewCenter, mul(dc, 1 / k)) };
+}
+
+/** ポリラインの、点 p にあるグリップ（頂点 i、または区間 i〔頂点 i → i+1〕の中点）。なければ null */
+export function polyGripAt(e: PolylineEntity, p: Vec2, tol: number): { kind: 'vertex' | 'mid'; i: number } | null {
+  const v = e.vertices;
+  const n = v.length;
+  for (let i = 0; i < n; i++) if (sameGrip(v[i], p, tol)) return { kind: 'vertex', i };
+  const segs = e.closed ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const a = v[i];
+    const b = v[(i + 1) % n];
+    if (Math.hypot(a.x - b.x, a.y - b.y) < 1e-12) continue;
+    if (sameGrip(segmentMid(a, b), p, tol)) return { kind: 'mid', i };
+  }
+  return null;
+}
+
+/**
+ * 頂点 i のあと（区間 i の途中）に、点 at の頂点を足す。
+ * 区間 i が円弧なら、元の円弧の上にあるかに関わらず、足した頂点の前後の区間は直線にする
+ */
+export function polyAddVertex(e: PolylineEntity, i: number, at: Vec2): PolylineEntity {
+  const v = e.vertices.map((w, j) => (j === i ? { ...w, bulge: 0 } : w));
+  v.splice(i + 1, 0, { x: at.x, y: at.y, bulge: 0 });
+  return { ...e, vertices: v };
+}
+
+/** 頂点 i を消す。残りが少なすぎる（開いた線で 2 点、閉じた線で 3 点より少ない）ときは null */
+export function polyRemoveVertex(e: PolylineEntity, i: number): PolylineEntity | null {
+  const n = e.vertices.length;
+  if (n - 1 < (e.closed ? 3 : 2)) return null;
+  const prev = e.closed ? (i - 1 + n) % n : i - 1;
+  const v = e.vertices.map((w, j) => (j === prev ? { ...w, bulge: 0 } : w));
+  v.splice(i, 1);
+  return { ...e, vertices: v };
+}
+
+/** 区間 i を直線にする */
+export function polySegmentToLine(e: PolylineEntity, i: number): PolylineEntity {
+  return { ...e, vertices: e.vertices.map((w, j) => (j === i ? { ...w, bulge: 0 } : w)) };
+}
+
+/** 区間 i を、両端と点 through を通る円弧にする（一直線なら直線） */
+export function polySegmentToArc(e: PolylineEntity, i: number, through: Vec2): PolylineEntity {
+  const n = e.vertices.length;
+  const a = e.vertices[i];
+  const b = e.vertices[(i + 1) % n];
+  return { ...e, vertices: e.vertices.map((w, j) => (j === i ? { ...w, bulge: bulgeFrom3(a, through, b) } : w)) };
 }
 
 /**

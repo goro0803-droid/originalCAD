@@ -91,6 +91,7 @@ import { $t, currentLang, rememberReopen, saveLang } from '../i18n/index.ts';
 import { openOptionsDialog } from './optionsDialog.ts';
 import { openLinetypeManager } from './linetypeDialog.ts';
 import { openAttDefDialog, openAttribDialog } from './attDialog.ts';
+import { openBattmanDialog, type BattmanDialogApi } from './battmanDialog.ts';
 import { attSyncChanges, isAttDef, type AttDefDialogResult, type AttDefForm, type AttribRow } from '../core/attdef.ts';
 import { blockEditError, blockEditResult, openBlockDoc } from '../core/blockedit.ts';
 import { editAttDef, editInsertAttribs } from '../tools/attdef.ts';
@@ -160,6 +161,8 @@ export class App implements CommandHost {
   private drag: { sx: number; sy: number; button: number; moved: boolean; shift: boolean; vp?: boolean; grip?: boolean } | null = null;
   /** 選んだ図形のグリップの位置（図面・選択が変わったら作り直す） */
   private gripCache: { key: string; pts: Vec2[] } | null = null;
+  /** Shift を押しながらクリックして赤（ホット）にしたグリップ。key は選択・図面が変わったら捨てるための印 */
+  private hotGrips: { key: string; pts: Vec2[] } = { key: '', pts: [] };
   private frameRequested = false;
   private measure: Measure;
   private layersPanel: LayersPanel;
@@ -484,6 +487,14 @@ export class App implements CommandHost {
     const r = await openAttribDialog(title, rows);
     this.focusCommand();
     return r;
+  }
+
+  async battmanDialog(api: BattmanDialogApi): Promise<boolean> {
+    // ブロックの編集中は、ブロック定義が編集中の図形と食い違うので開かない
+    if (this.inBlockEditor()) return false;
+    await openBattmanDialog(api);
+    this.focusCommand();
+    return true;
   }
 
   /** 図形をダブルクリックしたときの編集（文字・寸法値・ハッチング・属性定義・ブロック参照の属性） */
@@ -1538,11 +1549,22 @@ export class App implements CommandHost {
         // ビューポートの中を動かしている間は、図形を選ばない
         return;
       }
-      // 選んだ図形のグリップをクリックしたら、グリップ編集を始める（そのままドラッグして離してもよい）
-      if (!this.tool && !e.shiftKey) {
+      // 選んだ図形のグリップをクリックしたら、グリップ編集を始める（そのままドラッグして離してもよい）。
+      // Shift を押しながらクリックしたグリップは赤（ホット）にしておき、ストレッチで一緒に動かす
+      if (!this.tool) {
         const gp = this.gripAt(sp);
         if (gp) {
-          this.startTool(new GripTool(this, gp, 1e-9 * (1 + Math.abs(gp.x) + Math.abs(gp.y))));
+          const tol = 1e-9 * (1 + Math.abs(gp.x) + Math.abs(gp.y));
+          const hots = this.currentHotGrips();
+          if (e.shiftKey) {
+            const i = hots.findIndex((h) => sameGrip(h, gp, tol));
+            const pts = i >= 0 ? hots.filter((_, j) => j !== i) : [...hots, gp];
+            this.hotGrips = { key: this.gripKey(), pts };
+            this.requestRender();
+            return;
+          }
+          this.hotGrips = { key: '', pts: [] };
+          this.startTool(new GripTool(this, gp, tol, hots));
           this.drag = { sx: sp.x, sy: sp.y, button: 0, moved: false, shift: false, grip: true };
           return;
         }
@@ -2220,7 +2242,7 @@ export class App implements CommandHost {
   private gripPoints(): Vec2[] {
     if (!this.selection.size || this.selection.size > GRIP_OBJECT_LIMIT || this.vpEdit) return [];
     if (this.tool && !(this.tool instanceof GripTool)) return [];
-    const key = `${this.doc.version}|${this.space}|${[...this.selection].join(',')}`;
+    const key = this.gripKey();
     if (this.gripCache?.key === key) return this.gripCache.pts;
     const pts: Vec2[] = [];
     for (const e of this.selectedEntities()) {
@@ -2229,6 +2251,17 @@ export class App implements CommandHost {
     }
     this.gripCache = { key, pts };
     return pts;
+  }
+
+  /** グリップの覚えの印（図面・空間・選択が変われば変わる） */
+  private gripKey(): string {
+    return `${this.doc.version}|${this.space}|${[...this.selection].join(',')}`;
+  }
+
+  /** Shift で赤くしたグリップ（選択・図面が変わったら捨てる） */
+  private currentHotGrips(): Vec2[] {
+    if (this.hotGrips.pts.length && this.hotGrips.key !== this.gripKey()) this.hotGrips = { key: '', pts: [] };
+    return this.hotGrips.pts;
   }
 
   /** 画面の点 sp に重なるグリップ（いちばん近いもの） */
@@ -2250,9 +2283,9 @@ export class App implements CommandHost {
     const pts = this.gripPoints();
     if (!pts.length) return;
     const g = this.g;
-    const hot = this.tool instanceof GripTool ? this.tool.hotPoint : null;
+    const hots = this.tool instanceof GripTool ? this.tool.hotPoints : this.tool ? [] : this.currentHotGrips();
     const hover = !this.tool && this.cursorScreen && !this.drag ? this.gripAt(this.cursorScreen) : null;
-    const tol = hot ? 1e-9 * (1 + Math.abs(hot.x) + Math.abs(hot.y)) : 0;
+    const isHot = (p: Vec2) => hots.some((h) => sameGrip(p, h, 1e-9 * (1 + Math.abs(h.x) + Math.abs(h.y))));
     const w = this.view.width;
     const h = this.view.height;
     g.lineWidth = 1;
@@ -2260,7 +2293,7 @@ export class App implements CommandHost {
     for (const p of pts) {
       const q = this.view.toScreen(p);
       if (q.x < -GRIP_HALF || q.y < -GRIP_HALF || q.x > w + GRIP_HALF || q.y > h + GRIP_HALF) continue;
-      g.fillStyle = hot && sameGrip(p, hot, tol) ? GRIP_HOT : hover && p === hover ? GRIP_HOVER : GRIP_COLOR;
+      g.fillStyle = isHot(p) ? GRIP_HOT : hover && p === hover ? GRIP_HOVER : GRIP_COLOR;
       const x = Math.round(q.x) - GRIP_HALF;
       const y = Math.round(q.y) - GRIP_HALF;
       g.fillRect(x, y, GRIP_HALF * 2, GRIP_HALF * 2);

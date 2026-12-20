@@ -38,7 +38,7 @@ import {
   StretchTool,
 } from './more2.ts';
 import { LtScaleTool } from './ltscale.ts';
-import { AttDefTool, AttEditTool, AttSyncTool } from './attdef.ts';
+import { AttDefTool, AttEditTool, AttSyncTool, BattmanTool } from './attdef.ts';
 import { BEditTool } from './blockedit.ts';
 import type { Host, Tool } from './tool.ts';
 import { $t } from '../i18n/index.ts';
@@ -107,6 +107,7 @@ export const COMMANDS: CommandDef[] = [
     run: (h) => new AttEditTool(h),
   },
   { id: 'attsync', names: ['ATTSYNC', '属性同期', '属性の同期'], label: $t`属性の同期`, run: (h) => new AttSyncTool(h) },
+  { id: 'battman', names: ['BATTMAN', 'ブロック属性管理', '属性管理'], label: $t`ブロック属性管理`, run: (h) => new BattmanTool(h) },
   { id: 'bedit', names: ['BE', 'BEDIT', 'ブロック編集', 'ブロックの編集'], label: $t`ブロックの編集`, run: (h) => new BEditTool(h) },
   { id: 'bsave', names: ['BSAVE', 'ブロック保存'], label: $t`ブロックの編集を保存`, run: (h) => h.beditSave() },
   { id: 'bclose', names: ['BCLOSE', 'ブロック編集を閉じる'], label: $t`ブロックの編集を閉じる`, run: (h) => h.beditClose(null) },

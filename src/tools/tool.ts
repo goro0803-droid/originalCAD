@@ -3,6 +3,7 @@
  * 画面クリックやコマンドライン入力を受け取り、図形を作ったり変更したりする。
  */
 import type { AttDefDialogResult, AttDefForm, AttribRow } from '../core/attdef.ts';
+import type { BattmanDialogApi } from '../ui/battmanDialog.ts';
 import type { CadDocument } from '../core/document.ts';
 import type { Entity, EntityBase, HatchEntity } from '../core/entities.ts';
 import type { Vec2 } from '../core/geometry.ts';
@@ -57,6 +58,8 @@ export interface Host {
   attDefDialog?(init: AttDefForm, opts: { editing: boolean; canAlign: boolean }): Promise<AttDefDialogResult | null>;
   /** 属性の値を入れる画面（画面のない試験などでは無い。そのときは既定値を使う） */
   attribDialog?(title: string, rows: AttribRow[]): Promise<string[] | null>;
+  /** ブロック属性管理の画面（画面のない試験などでは無い。ブロックの編集中は開かずに false） */
+  battmanDialog?(api: BattmanDialogApi): Promise<boolean>;
 }
 
 export abstract class Tool {

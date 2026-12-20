@@ -128,14 +128,17 @@ function edgePrims(edges: Iterable<Entity>, self: Entity): Prim[] {
 
 /**
  * トリム（AutoCAD のクイックモードと同じく、ほかの図形すべてを境界にする）。
- * pick を含む部分を、両隣の交点まで切り取る。結果は残る図形（1つ目は元の ID）。文字列はできない理由
+ * pick を含む部分を、両隣の交点まで切り取る。結果は残る図形（1つ目は元の ID）。文字列はできない理由。
+ * extra は、ほかに求めた交点（楕円・スプラインとの交点。線は直線の上、円弧は円の上の点）
  */
-export function trimEntity(e: Entity, pick: Vec2, edges: Iterable<Entity>): Entity[] | string {
+export function trimEntity(e: Entity, pick: Vec2, edges: Iterable<Entity>, extra: Vec2[] = []): Entity[] | string {
   const prims = edgePrims(edges, e);
   if (e.type === 'line') {
     const d = sub(e.p2, e.p1);
     const tp = dot(sub(pick, e.p1), d) / dot(d, d);
-    const ts = prims.flatMap((p) => lineParams(e.p1, e.p2, p)).filter((t) => t > TOL && t < 1 - TOL);
+    const ts = [...prims.flatMap((p) => lineParams(e.p1, e.p2, p)), ...extra.map((q) => dot(sub(q, e.p1), d) / dot(d, d))].filter(
+      (t) => t > TOL && t < 1 - TOL,
+    );
     const lo = Math.max(-Infinity, ...ts.filter((t) => t < tp));
     const hi = Math.min(Infinity, ...ts.filter((t) => t > tp));
     if (lo === -Infinity && hi === Infinity) return $t`切り取りの境界になる図形と交わっていません`;
@@ -148,8 +151,7 @@ export function trimEntity(e: Entity, pick: Vec2, edges: Iterable<Entity>): Enti
   if (e.type === 'arc') {
     const S = sweepAngle(e.a0, e.a1);
     const sp = normAngle(angleOf(e.c, pick) - e.a0);
-    const ss = prims
-      .flatMap((p) => circleAngles(e.c, e.r, p))
+    const ss = [...prims.flatMap((p) => circleAngles(e.c, e.r, p)), ...extra.map((q) => angleOf(e.c, q))]
       .map((a) => normAngle(a - e.a0))
       .filter((s) => s > TOL && s < S - TOL);
     const lo = Math.max(-Infinity, ...ss.filter((s) => s < sp));
@@ -162,7 +164,7 @@ export function trimEntity(e: Entity, pick: Vec2, edges: Iterable<Entity>): Enti
   }
   if (e.type === 'circle') {
     const ap = angleOf(e.c, pick);
-    const ss = prims.flatMap((p) => circleAngles(e.c, e.r, p)).map((a) => normAngle(a - ap));
+    const ss = [...prims.flatMap((p) => circleAngles(e.c, e.r, p)), ...extra.map((q) => angleOf(e.c, q))].map((a) => normAngle(a - ap));
     const uniq = ss.filter((s, i) => ss.findIndex((o) => Math.abs(o - s) < 1e-9) === i);
     if (uniq.length < 2) return $t`円を切り取るには、2か所以上で交わる図形が必要です`;
     const hi = Math.min(...uniq);
@@ -170,16 +172,16 @@ export function trimEntity(e: Entity, pick: Vec2, edges: Iterable<Entity>): Enti
     const arc: ArcEntity = { ...baseOf(e), id: e.id, type: 'arc', c: e.c, r: e.r, a0: normAngle(ap + hi), a1: normAngle(ap + lo) };
     return [arc];
   }
-  return $t`トリムできるのは線・円弧・円・ポリラインです`;
+  return $t`トリムできるのは線・円弧・円・ポリライン・楕円・スプラインです`;
 }
 
 /** 延長: 線の pick に近い方の端を、いちばん近い境界まで伸ばす */
-export function extendEntity(e: Entity, pick: Vec2, edges: Iterable<Entity>): Entity | string {
+export function extendEntity(e: Entity, pick: Vec2, edges: Iterable<Entity>, extra: Vec2[] = []): Entity | string {
   const prims = edgePrims(edges, e);
   if (e.type === 'line') {
     const atEnd = dist(pick, e.p2) <= dist(pick, e.p1);
     const d = sub(e.p2, e.p1);
-    const ts = prims.flatMap((p) => lineParams(e.p1, e.p2, p));
+    const ts = [...prims.flatMap((p) => lineParams(e.p1, e.p2, p)), ...extra.map((q) => dot(sub(q, e.p1), d) / dot(d, d))];
     const at = (t: number): Vec2 => add(e.p1, mul(d, t));
     if (atEnd) {
       const t = Math.min(Infinity, ...ts.filter((t) => t > 1 + TOL));
@@ -191,7 +193,7 @@ export function extendEntity(e: Entity, pick: Vec2, edges: Iterable<Entity>): En
   if (e.type === 'arc') {
     const S = sweepAngle(e.a0, e.a1);
     const atEnd = dist(pick, polar(e.c, e.r, e.a1)) <= dist(pick, polar(e.c, e.r, e.a0));
-    const ss = prims.flatMap((p) => circleAngles(e.c, e.r, p));
+    const ss = [...prims.flatMap((p) => circleAngles(e.c, e.r, p)), ...extra.map((q) => angleOf(e.c, q))];
     if (atEnd) {
       const xs = ss.map((a) => normAngle(a - e.a1)).filter((s) => s > TOL && s < TAU - S - TOL);
       return xs.length ? { ...e, a1: e.a1 + Math.min(...xs) } : $t`延長先の境界になる図形がありません`;
@@ -199,7 +201,7 @@ export function extendEntity(e: Entity, pick: Vec2, edges: Iterable<Entity>): En
     const xs = ss.map((a) => normAngle(e.a0 - a)).filter((s) => s > TOL && s < TAU - S - TOL);
     return xs.length ? { ...e, a0: e.a0 - Math.min(...xs) } : $t`延長先の境界になる図形がありません`;
   }
-  return $t`延長できるのは線・円弧・ポリラインです`;
+  return $t`延長できるのは線・円弧・ポリライン・楕円・スプラインです`;
 }
 
 // ---------------------------------------------------------------------------

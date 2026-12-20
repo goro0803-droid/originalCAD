@@ -8,7 +8,7 @@
 import { boxFromPoints, boxValid, type BBox } from '../core/bbox.ts';
 import type { BlockDef, CadDocument, Layer } from '../core/document.ts';
 import { key } from '../core/document.ts';
-import { cloneEntity, type Entity, type InsertEntity } from '../core/entities.ts';
+import { ATT_VERIFY, cloneEntity, type Entity, type InsertEntity } from '../core/entities.ts';
 import { dist, sub, translate, type Vec2 } from '../core/geometry.ts';
 import {
   breakEntity,
@@ -661,22 +661,35 @@ export class InsertTool extends Tool {
       return;
     }
     this.busy = true;
-    void this.host
-      .attribDialog(
+    const dialog = this.host.attribDialog.bind(this.host);
+    void (async () => {
+      let vals = await dialog(
         $t`属性の値（ブロック「${block}」）`,
         asked.map((d) => ({ tag: d.tag ?? '', prompt: promptOf(d), value: d.value })),
-      )
-      .then((vals) => {
-        this.busy = false;
-        if (this.gone) return;
-        if (!vals) {
-          this.host.log($t`挿入を取り消しました`);
-          return;
-        }
-        const byId = new Map(asked.map((d, i) => [d.id, vals[i]]));
-        e.attribs = makeAttribs(this.host.doc, e, (d) => byId.get(d.id));
-        put();
-      });
+      );
+      // 確認（VERIFY）の属性は、入れた値をもう一度確かめる（AutoCAD と同じ）
+      const verify = vals ? asked.map((d, i) => [d, i] as const).filter(([d]) => d.attdef.flags & ATT_VERIFY) : [];
+      if (vals && verify.length && !this.gone) {
+        const again = await dialog(
+          $t`属性の値の確認（ブロック「${block}」）`,
+          verify.map(([d, i]) => ({ tag: d.tag ?? '', prompt: $t`${promptOf(d)}（確認）`, value: vals![i] })),
+        );
+        if (again) {
+          const next = [...vals];
+          verify.forEach(([, i], k) => (next[i] = again[k]));
+          vals = next;
+        } else vals = null;
+      }
+      this.busy = false;
+      if (this.gone) return;
+      if (!vals) {
+        this.host.log($t`挿入を取り消しました`);
+        return;
+      }
+      const byId = new Map(asked.map((d, i) => [d.id, vals![i]]));
+      e.attribs = makeAttribs(this.host.doc, e, (d) => byId.get(d.id));
+      put();
+    })();
   }
 
   preview(p: Vec2): Entity[] {

@@ -17,6 +17,7 @@ import { entitiesBBox } from '../core/prims.ts';
 import { transformEntity } from '../core/transform.ts';
 import { cornerAny, cornerPolylineAll, type CornerSpec } from '../core/polyfillet.ts';
 import { extendAny, trimAny } from '../core/polytrim.ts';
+import { expandEdges } from '../core/curvetrim.ts';
 import { parseNumber } from './input.ts';
 import { Tool, type Host } from './tool.ts';
 import { $t } from '../i18n/index.ts';
@@ -634,10 +635,16 @@ export class MatchPropTool extends Tool {
   }
 }
 
-/** トリム・延長（ほかの図形すべてを境界にする。クリックした所を切る・伸ばす） */
+/**
+ * トリム・延長（クリックした所を切る・伸ばす）。
+ * 境界は、はじめは表示中の図形すべて（AutoCAD のクイックモード）。T で境界にする図形を選べる（Enter だけならすべて）。
+ * コマンドの前に図形を選んであれば、それを境界にする。ブロック参照・寸法は中身が境界になる
+ */
 export class TrimTool extends Tool {
   readonly label: string;
   private extend: boolean;
+  /** 境界にする図形の ID（null = 表示中のすべて） */
+  private edgeIds: Set<number> | null = null;
 
   constructor(host: Host, extend: boolean) {
     super(host);
@@ -645,16 +652,60 @@ export class TrimTool extends Tool {
     this.label = extend ? $t`延長` : $t`トリム`;
   }
 
+  start(): void {
+    if (this.host.selection.size) {
+      this.edgeIds = new Set(this.host.selection);
+      this.host.log($t`選んであった ${this.edgeIds.size} 個の図形を境界にします`);
+      this.host.setSelection([]);
+    }
+    this.refresh();
+  }
+
   prompt(): string {
+    if (this.selecting) return $t`境界にする図形を選択（何も選ばずに Enter で、表示中のすべて）:`;
+    const n = this.edgeIds?.size;
+    const mode = n === undefined ? $t`境界 = すべて` : $t`境界 = 選んだ ${n} 個`;
     return this.extend
-      ? $t`延長する線・円弧・ポリラインの、伸ばす側の端の近くをクリック <終了=Enter>:`
-      : $t`切り取る部分をクリック（ほかの図形との交点で切ります） <終了=Enter>:`;
+      ? $t`延長する図形の、伸ばす側の端の近くをクリック [境界(T)] <${mode}> <終了=Enter>:`
+      : $t`切り取る部分をクリック [境界(T)] <${mode}> <終了=Enter>:`;
+  }
+
+  input(text: string): boolean {
+    if (this.selecting || text.trim().toUpperCase() !== 'T') return false;
+    this.selecting = true;
+    this.host.setSelection([]);
+    this.refresh();
+    return true;
+  }
+
+  selectionDone(): void {
+    this.edgeIds = this.host.selection.size ? new Set(this.host.selection) : null;
+    this.host.setSelection([]);
+    this.selecting = false;
+    this.refresh();
+  }
+
+  enter(): void {
+    if (this.selecting) this.selectionDone();
+    else this.host.endTool();
+  }
+
+  cancel(): void {
+    if (this.selecting) this.host.setSelection([]);
+    this.host.endTool();
+  }
+
+  /** 境界の図形（ブロック参照・寸法は中身に） */
+  private edges(): Entity[] {
+    const ids = this.edgeIds;
+    const list = this.host.edgeEntities().filter((e) => !ids || ids.has(e.id));
+    return expandEdges(list, this.host.doc);
   }
 
   point(p: Vec2): void {
     const e = this.host.pick(p);
     if (!e) return;
-    const edges = this.host.edgeEntities();
+    const edges = this.edges();
     if (this.extend) {
       const r = extendAny(e, p, edges);
       if (typeof r === 'string') this.host.log(r);
@@ -678,14 +729,20 @@ export class TrimTool extends Tool {
   }
 }
 
-/** フィレット・面取り（線・ポリライン） */
+/**
+ * フィレット・面取り（線・円弧・円・楕円・スプライン・ポリライン）。
+ * T でトリムする・しないを切り替える（AutoCAD の TRIMMODE と同じく、フィレットと面取りで共通・次のコマンドにも残る）。
+ * M で複数の角を続けて処理する
+ */
 export class CornerTool extends Tool {
   readonly label: string;
   private chamfer: boolean;
   private static radius = 0;
   private static d1 = 5;
   private static d2 = 5;
-  private phase: 'first' | 'second' | 'radius' | 'd1' | 'd2' | 'poly' = 'first';
+  private static trim = true;
+  private multiple = false;
+  private phase: 'first' | 'second' | 'radius' | 'd1' | 'd2' | 'poly' | 'trim' = 'first';
   private first: { e: Entity; p: Vec2 } | null = null;
 
   constructor(host: Host, chamfer: boolean) {
@@ -709,13 +766,17 @@ export class CornerTool extends Tool {
       case 'd2':
         return $t`2本目の面取りの距離を指定 <${C.d2}>:`;
       case 'second':
-        return this.chamfer ? $t`2本目の線・ポリラインの区間を選択:` : $t`2本目の図形（線・円弧・円・ポリラインの区間）を選択:`;
+        return this.chamfer ? $t`2本目の線・ポリラインの区間を選択:` : $t`2本目の図形（線・円弧・円・楕円・スプライン・ポリラインの区間）を選択:`;
       case 'poly':
         return this.chamfer ? $t`角をまとめて面取りするポリラインを選択:` : $t`角をまとめて丸めるポリラインを選択:`;
-      default:
+      case 'trim':
+        return $t`トリムモードを指定 [トリムする(T)/トリムしない(N)] <${C.trim ? $t`トリムする` : $t`トリムしない`}>:`;
+      default: {
+        const mode = C.trim ? $t`トリムする` : $t`トリムしない`;
         return this.chamfer
-          ? $t`1本目の線・ポリラインの区間を選択 [ポリライン(P)/距離(D)] <距離 = ${C.d1}, ${C.d2}>:`
-          : $t`1本目の図形（線・円弧・円・ポリラインの区間）を選択 [ポリライン(P)/半径(R)] <半径 = ${C.radius}>:`;
+          ? $t`1本目の線・ポリラインの区間を選択 [ポリライン(P)/距離(D)/トリム(T)/複数(M)] <距離 = ${C.d1}, ${C.d2}、${mode}>:`
+          : $t`1本目の図形（線・円弧・円・楕円・スプライン・ポリラインの区間）を選択 [ポリライン(P)/半径(R)/トリム(T)/複数(M)] <半径 = ${C.radius}、${mode}>:`;
+      }
     }
   }
 
@@ -728,6 +789,23 @@ export class CornerTool extends Tool {
     }
     if (this.phase === 'first' && u === 'P') {
       this.phase = 'poly';
+      this.refresh();
+      return true;
+    }
+    if (this.phase === 'first' && u === 'T') {
+      this.phase = 'trim';
+      this.refresh();
+      return true;
+    }
+    if (this.phase === 'first' && u === 'M') {
+      this.multiple = true;
+      this.host.log($t`続けて角を選べます（終わるときは Enter）`);
+      this.refresh();
+      return true;
+    }
+    if (this.phase === 'trim' && (u === 'T' || u === 'N')) {
+      CornerTool.trim = u === 'T';
+      this.phase = 'first';
       this.refresh();
       return true;
     }
@@ -749,7 +827,13 @@ export class CornerTool extends Tool {
   }
 
   enter(): void {
-    if (this.phase === 'radius' || this.phase === 'd2' || this.phase === 'poly') this.phase = 'first';
+    if (this.phase === 'radius' || this.phase === 'd2' || this.phase === 'poly' || this.phase === 'trim') this.phase = 'first';
+    else if (this.phase === 'second' && this.multiple) {
+      // 複数のとき、2 つ目を選ばずに Enter なら選び直し
+      this.first = null;
+      this.host.setSelection([]);
+      this.phase = 'first';
+    }
     else if (this.phase === 'd1') this.phase = 'd2';
     else {
       this.host.setSelection([]);
@@ -759,8 +843,15 @@ export class CornerTool extends Tool {
     this.refresh();
   }
 
+  /** 1 つ終わった。複数なら次の角へ、でなければ終わる */
   private finish(): void {
     this.host.setSelection([]);
+    if (this.multiple) {
+      this.first = null;
+      this.phase = 'first';
+      this.refresh();
+      return;
+    }
     this.host.endTool();
   }
 
@@ -778,7 +869,8 @@ export class CornerTool extends Tool {
         this.host.log(r);
         return;
       }
-      this.host.commit(this.label, (ed) => ed.replace([[e, r.result]]));
+      if (CornerTool.trim) this.host.commit(this.label, (ed) => ed.replace([[e, r.result]]));
+      else if (r.pieces.length) this.host.commit(this.label, (ed) => ed.add(...r.pieces));
       this.host.log(
         this.chamfer
           ? $t`${r.done} か所の角を面取りしました` + (r.short ? $t`（${r.short} か所は区間が短くてできませんでした）` : '')
@@ -791,8 +883,8 @@ export class CornerTool extends Tool {
       this.host.log($t`${this.label}できるのは線・ポリラインです`);
       return;
     }
-    if (!this.chamfer && e.type !== 'line' && e.type !== 'polyline' && e.type !== 'arc' && e.type !== 'circle') {
-      this.host.log($t`フィレットできるのは線・円弧・円・ポリラインです`);
+    if (!this.chamfer && !['line', 'polyline', 'arc', 'circle', 'ellipse', 'spline'].includes(e.type)) {
+      this.host.log($t`フィレットできるのは線・円弧・円・楕円・スプライン・ポリラインです`);
       return;
     }
     if (this.phase === 'first') {
@@ -805,7 +897,7 @@ export class CornerTool extends Tool {
     if (!this.first) return;
     // 同じ図形を 2 回選べるのはポリラインだけ（隣り合う区間の角）
     if (e.id === this.first.e.id && e.type !== 'polyline') return;
-    const r = cornerAny(this.first.e, this.first.p, e, p, this.spec);
+    const r = cornerAny(this.first.e, this.first.p, e, p, this.spec, !CornerTool.trim);
     if (typeof r === 'string') {
       this.host.log(r);
       return;

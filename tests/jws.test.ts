@@ -141,7 +141,8 @@ withJws('Jw_cad 付属の図形ファイル', () => {
       expect(m[2], p).toBeGreaterThanOrEqual(f.info.bbox[2] - 0.01);
       expect(m[3], p).toBeGreaterThanOrEqual(f.info.bbox[3] - 0.01);
     }
-  });
+    // ファイルが多く、ほかの試験と並べて走らせると 5 秒を超えることがある
+  }, 30_000);
 
   it('図面として開ける', async () => {
     for (const p of JWS_FILES.slice(0, 40)) {

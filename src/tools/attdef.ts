@@ -6,11 +6,16 @@ import {
   attDefsOf,
   attSyncBlockNames,
   attSyncChanges,
+  battmanApply,
+  battmanBlockNames,
+  battmanCheck,
+  battmanRows,
   isAttDef,
   promptOf,
   setAttribValues,
   type AttDefDialogResult,
   type AttDefEntity,
+  type BattmanRow,
 } from '../core/attdef.ts';
 import type { Entity, InsertEntity, TextEntity } from '../core/entities.ts';
 import { add, applyVec, rotation, type Vec2 } from '../core/geometry.ts';
@@ -137,9 +142,14 @@ export async function editInsertAttribs(h: Host, ins: InsertEntity): Promise<boo
   }
   if (!h.attribDialog) return false;
   const defs = attDefsOf(h.doc, ins.block);
+  // 同じタグが 2 つ以上あるときは、前から順に同じタグの属性定義に当てる
+  const used = new Map<string, number>();
   const rows = ins.attribs.map((a) => {
-    const d = defs.find((x) => x.tag === a.tag);
-    return { tag: a.tag ?? '', prompt: d ? promptOf(d) : a.tag || $t`（タグなし）`, value: a.value };
+    const tag = a.tag ?? '';
+    const n = used.get(tag) ?? 0;
+    used.set(tag, n + 1);
+    const d = defs.filter((x) => (x.tag ?? '') === tag)[n];
+    return { tag, prompt: d ? promptOf(d) : a.tag || $t`（タグなし）`, value: a.value };
   });
   const r = await h.attribDialog($t`属性の編集（ブロック「${ins.block}」）`, rows);
   if (!r) return false;
@@ -309,5 +319,91 @@ export class AttSyncTool extends Tool {
         : $t`${names.length} 個のブロックの、ブロック参照 ${total} 個の属性を、属性定義に合わせました`,
     );
     this.host.endTool();
+  }
+}
+
+/** 図面（モデル・レイアウト・ほかのブロックの中）に置いてある、名前のブロックのブロック参照の数 */
+function insertCount(h: Host, name: string): number {
+  const k = name.toUpperCase();
+  const count = (list: Entity[]): number => list.filter((e) => e.type === 'insert' && e.block.toUpperCase() === k).length;
+  let n = count(h.doc.entities);
+  for (const b of h.doc.blocks.values()) if (!(b.flags & 4)) n += count(b.entities);
+  return n;
+}
+
+/** 行が今のブロック定義と同じか */
+const sameRows = (a: BattmanRow[], b: BattmanRow[]): boolean =>
+  a.length === b.length && a.every((r, i) => r.id === b[i].id && r.tag.trim() === b[i].tag && r.prompt === b[i].prompt && r.value === b[i].value && r.flags === b[i].flags);
+
+/**
+ * ブロック属性管理（AutoCAD の BATTMAN）: 画面でブロックの属性定義のタグ・プロンプト・既定値・モード・並び順を直し、
+ * 選べば置いてあるブロック参照の属性も合わせる。選んであるブロック参照があれば、そのブロックから開く
+ */
+export class BattmanTool extends Tool {
+  readonly label = $t`ブロック属性管理`;
+  private gone = false;
+
+  abandon(): void {
+    this.gone = true;
+  }
+
+  prompt(): string {
+    return '';
+  }
+
+  start(): void {
+    const h = this.host;
+    const names = battmanBlockNames(h.doc);
+    if (!names.length) {
+      h.log($t`属性定義のあるブロックはありません（ATT で属性定義を作り、B でブロックにします）`);
+      h.endTool();
+      return;
+    }
+    if (!h.battmanDialog) {
+      h.endTool();
+      return;
+    }
+    const sel = h.selectedEntities();
+    const fromSel = sel.length === 1 && sel[0].type === 'insert' ? names.find((n) => n.toUpperCase() === (sel[0] as InsertEntity).block.toUpperCase()) : undefined;
+    this.refresh();
+    void h
+      .battmanDialog({
+        blocks: names,
+        initial: fromSel ?? names[0],
+        rows: (name) => {
+          const blk = h.doc.getBlock(name);
+          return blk ? battmanRows(blk) : [];
+        },
+        refCount: (name) => insertCount(h, name),
+        apply: (name, rows, sync) => this.apply(name, rows, sync),
+      })
+      .finally(() => {
+        if (!this.gone) h.endTool();
+      });
+  }
+
+  private apply(name: string, rows: BattmanRow[], sync: boolean): string | null {
+    const h = this.host;
+    const err = battmanCheck(rows);
+    if (err) return err;
+    const blk = h.doc.getBlock(name);
+    if (!blk) return $t`ブロック「${name}」が見つかりません`;
+    if (sameRows(rows, battmanRows(blk))) return null;
+    const { blk: next, renames } = battmanApply(blk, rows);
+    let count = 0;
+    h.commit($t`ブロック属性管理`, (ed) => {
+      ed.setBlock(blk.name, next);
+      if (!sync) return;
+      const c = attSyncChanges(h.doc, next.name, renames);
+      count = c.count;
+      ed.replace(c.pairs);
+      for (const b of c.blocks) ed.setBlock(b.name, b);
+    });
+    h.log(
+      sync && count
+        ? $t`ブロック「${blk.name}」の属性定義を変え、ブロック参照 ${count} 個の属性を合わせました`
+        : $t`ブロック「${blk.name}」の属性定義を変えました`,
+    );
+    return null;
   }
 }

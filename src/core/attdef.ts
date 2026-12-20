@@ -10,6 +10,7 @@ import { ATT_CONSTANT, ATT_INVISIBLE, ATT_PRESET, newId, type Entity, type Inser
 import { insertMatrix } from './geometry.ts';
 import { inheritFromInsert } from './edit.ts';
 import { transformEntity } from './transform.ts';
+import { $t } from '../i18n/index.ts';
 
 export type AttDefEntity = TextEntity & { attdef: NonNullable<TextEntity['attdef']> };
 
@@ -142,16 +143,21 @@ export interface AttSyncChange {
   count: number;
 }
 
-/** 名前のブロックのブロック参照を、すべて属性定義に合わせる（外部参照の中のブロックは対象外） */
-export function attSyncChanges(doc: CadDocument, name: string): AttSyncChange {
+/**
+ * 名前のブロックのブロック参照を、すべて属性定義に合わせる（外部参照の中のブロックは対象外）。
+ * renames があれば、合わせる前に属性のタグを付け替える（BATTMAN でタグを変えたとき、値を引き継ぐため）
+ */
+export function attSyncChanges(doc: CadDocument, name: string, renames?: ReadonlyMap<string, string>): AttSyncChange {
   const blk = doc.getBlock(name);
   const out: AttSyncChange = { pairs: [], blocks: [], count: 0 };
   if (!blk) return out;
   const target = blk.name.toUpperCase();
   const isTarget = (e: Entity): e is InsertEntity => e.type === 'insert' && e.block.toUpperCase() === target;
+  const rename = (e: InsertEntity): InsertEntity =>
+    renames?.size ? { ...e, attribs: e.attribs.map((a) => (renames.has(a.tag ?? '') ? { ...a, tag: renames.get(a.tag ?? '') } : a)) } : e;
   const sync = (e: InsertEntity): InsertEntity => {
     out.count++;
-    return { ...e, attribs: syncAttribs(doc, e, blk) };
+    return { ...e, attribs: syncAttribs(doc, rename(e), blk) };
   };
   for (const e of doc.entities) if (isTarget(e)) out.pairs.push([e, sync(e)]);
   for (const b of doc.blocks.values()) {
@@ -175,4 +181,72 @@ export function attSyncBlockNames(doc: CadDocument): string[] {
   withAttribs(doc.entities);
   for (const b of doc.blocks.values()) withAttribs(b.entities);
   return [...names].sort((a, b) => a.localeCompare(b, 'ja'));
+}
+
+// ---------------------------------------------------------------------------
+// ブロック属性管理（AutoCAD の BATTMAN）
+// ---------------------------------------------------------------------------
+
+/** BATTMAN の 1 行（属性定義 1 つ。id はブロックの中の属性定義の ID） */
+export interface BattmanRow {
+  id: number;
+  tag: string;
+  prompt: string;
+  /** 既定値 */
+  value: string;
+  flags: number;
+}
+
+/** 属性定義のあるブロックの名前（一定のものだけのブロックも含む。外部参照・名前のないブロックは除く） */
+export function battmanBlockNames(doc: CadDocument): string[] {
+  const out: string[] = [];
+  for (const b of doc.blocks.values())
+    if (!(b.flags & 4) && !b.name.includes('|') && !b.name.startsWith('*') && b.entities.some(isAttDef)) out.push(b.name);
+  return out.sort((a, b) => a.localeCompare(b, 'ja'));
+}
+
+/** ブロックの属性定義すべて（一定のものも。ブロックの中の順） */
+export function battmanRows(blk: BlockDef): BattmanRow[] {
+  return blk.entities
+    .filter(isAttDef)
+    .map((d) => ({ id: d.id, tag: d.tag ?? '', prompt: d.attdef.prompt, value: d.value, flags: d.attdef.flags }));
+}
+
+/** 行の内容のまちがい（なければ null）: タグが空・空白を含む・同じタグ（大文字小文字は区別しない） */
+export function battmanCheck(rows: BattmanRow[]): string | null {
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const t = r.tag.trim();
+    if (!t) return $t`タグが空の属性定義があります`;
+    if (/\s/.test(t)) return $t`タグ「${t}」に空白があります（タグには空白を使えません）`;
+    const k = t.toUpperCase();
+    if (seen.has(k)) return $t`タグ「${t}」が 2 つあります`;
+    seen.add(k);
+  }
+  return null;
+}
+
+/**
+ * 行の並び・内容で、新しいブロック定義を作る。属性定義の場所（ブロックの中の順番の枠）に、行の順で入れ直し、
+ * 行にない属性定義は消す。renames は、値を持つ属性定義のタグの付け替え（古い → 新しい）
+ */
+export function battmanApply(blk: BlockDef, rows: BattmanRow[]): { blk: BlockDef; renames: Map<string, string> } {
+  const byId = new Map(blk.entities.filter(isAttDef).map((d) => [d.id, d]));
+  const renames = new Map<string, string>();
+  const next: AttDefEntity[] = [];
+  for (const r of rows) {
+    const d = byId.get(r.id);
+    if (!d) continue;
+    const tag = r.tag.trim();
+    const valued = (f: number): boolean => !(f & ATT_CONSTANT);
+    if (valued(d.attdef.flags) && valued(r.flags) && (d.tag ?? '') !== tag) renames.set(d.tag ?? '', tag);
+    next.push({ ...d, tag, value: r.value, attdef: { ...d.attdef, prompt: r.prompt, flags: r.flags } });
+  }
+  const entities: Entity[] = [];
+  let k = 0;
+  for (const e of blk.entities) {
+    if (!isAttDef(e)) entities.push(e);
+    else if (k < next.length) entities.push(next[k++]);
+  }
+  return { blk: { ...blk, entities }, renames };
 }

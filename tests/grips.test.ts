@@ -269,3 +269,192 @@ describe('グリップ編集の操作', () => {
     expect(d.version).toBe(v);
   });
 });
+
+describe('グリップ編集の残り（0.42.0）', () => {
+  /** 図面 d の中で、ids を選んだ偽のホスト */
+  function makeHost(d: CadDocument, ids: () => number[]) {
+    const h = new History(d);
+    const logs: string[] = [];
+    let ended = 0;
+    const host = {
+      doc: d,
+      settings: { dim } as never,
+      lastPoint: null,
+      newBase: () => baseProps(),
+      commit: (label: string, fn: (ed: never) => void) => h.run(label, fn as never),
+      selectedEntities: () => d.entities.filter((e) => ids().includes(e.id)),
+      setSelection: () => {},
+      setPrompt: () => {},
+      log: (t: string) => logs.push(t),
+      endTool: () => ended++,
+      undo: () => h.undo(),
+    } as unknown as Host;
+    return { host, h, logs, ended: () => ended };
+  }
+  const poly = (pts: [number, number, number?][], closed = false): PolylineEntity => ({
+    ...baseProps(),
+    type: 'polyline',
+    vertices: pts.map(([x, y, b]) => ({ x, y, bulge: b ?? 0 })),
+    closed,
+    width: 0,
+  } as PolylineEntity);
+
+  it('複数のグリップ: Shift で赤くした 2 つの頂点を、同じだけ動かす', () => {
+    const d = new CadDocument();
+    const r = poly([[0, 0], [10, 0], [10, 10], [0, 10]], true);
+    d.entities.push(r);
+    const { host } = makeHost(d, () => [r.id]);
+    const t = new GripTool(host, { x: 10, y: 0 }, 1e-9, [{ x: 10, y: 10 }, { x: 10, y: 0 }]);
+    expect(t.hotPoints).toHaveLength(2);
+    t.point({ x: 15, y: 0 });
+    expect((d.entities[0] as PolylineEntity).vertices.map((v) => [v.x, v.y])).toEqual([[0, 0], [15, 0], [15, 10], [0, 10]]);
+  });
+
+  it('回転・尺度変更の参照（R）: 今の角度・長さから、新しい角度・長さにする', () => {
+    const d = new CadDocument();
+    const l = line(0, 0, 10, 10);
+    d.entities.push(l);
+    const { host, h } = makeHost(d, () => [l.id]);
+    // 回転: 参照は線の 2 点（45°）、新しい角度 90° → 45° 回す
+    const t = new GripTool(host, { x: 0, y: 0 }, 1e-9);
+    t.enter();
+    t.enter();
+    expect(t.modeName).toBe('rotate');
+    expect(t.prompt()).toContain('参照(R)');
+    expect(t.input('R')).toBe(true);
+    t.point({ x: 0, y: 0 });
+    t.point({ x: 10, y: 10 });
+    expect(t.input('90')).toBe(true);
+    close((d.entities[0] as LineEntity).p2, { x: 0, y: Math.SQRT2 * 10 });
+    h.undo();
+    // 尺度変更: 参照の長さ 5（数）、新しい長さ 10 → 2 倍
+    const t2 = new GripTool(host, { x: 0, y: 0 }, 1e-9);
+    for (let i = 0; i < 3; i++) t2.enter();
+    expect(t2.modeName).toBe('scale');
+    t2.input('R');
+    t2.input('5');
+    t2.input('10');
+    close((d.entities[0] as LineEntity).p2, { x: 20, y: 20 });
+    h.undo();
+    // 参照の途中の Enter: 1 回目は既定（長さ 1）、もう一度でやめて元の操作へ
+    const t3 = new GripTool(host, { x: 0, y: 0 }, 1e-9);
+    for (let i = 0; i < 3; i++) t3.enter();
+    t3.input('R');
+    t3.enter();
+    expect(t3.prompt()).toContain('新しい長さ');
+    t3.enter();
+    expect(t3.modeName).toBe('scale');
+    expect(t3.prompt()).toContain('尺度を指定');
+    // 回転の参照は数（度）でも入れられる
+    const pairs = gripResult(host, [l], 'rotate', l.p1, l.p1, l.p1, 1e-9, 90, Math.PI / 4);
+    close((pairs[0][1] as LineEntity).p2, { x: 0, y: Math.SQRT2 * 10 });
+  });
+
+  it('多機能グリップ: 頂点を追加・削除、区間を円弧に・直線に', () => {
+    const d = new CadDocument();
+    const p = poly([[0, 0], [10, 0], [10, 10]]);
+    d.entities.push(p);
+    const { host, h, logs } = makeHost(d, () => [p.id]);
+    const verts = () => (d.entities[0] as PolylineEntity).vertices.map((v) => [v.x, v.y, Math.round(v.bulge * 1000) / 1000]);
+
+    // 頂点 (10,0) のあとに頂点を足す
+    const t = new GripTool(host, { x: 10, y: 0 }, 1e-9);
+    expect(t.prompt()).toContain('頂点を追加(A)');
+    expect(t.prompt()).toContain('頂点を削除(D)');
+    t.input('A');
+    expect(t.preview({ x: 12, y: 5 })).toHaveLength(1);
+    t.point({ x: 12, y: 5 });
+    expect(verts()).toEqual([[0, 0, 0], [10, 0, 0], [12, 5, 0], [10, 10, 0]]);
+    h.undo();
+
+    // 区間の中点 (5,0) で頂点を足すと、その区間の途中に入る
+    const tm = new GripTool(host, { x: 5, y: 0 }, 1e-9);
+    tm.input('A');
+    tm.point({ x: 5, y: -2 });
+    expect(verts()).toEqual([[0, 0, 0], [5, -2, 0], [10, 0, 0], [10, 10, 0]]);
+    h.undo();
+
+    // 頂点を削除
+    new GripTool(host, { x: 10, y: 0 }, 1e-9).input('D');
+    expect(verts()).toEqual([[0, 0, 0], [10, 10, 0]]);
+    // 2 点しかないので、もう消せない
+    new GripTool(host, { x: 10, y: 10 }, 1e-9).input('D');
+    expect(logs.at(-1)).toContain('消せません');
+    h.undo();
+
+    // 直線の区間を円弧に（中点のグリップで AR）→ 直線に（L）
+    const ta = new GripTool(host, { x: 5, y: 0 }, 1e-9);
+    expect(ta.prompt()).toContain('円弧に(AR)');
+    expect(ta.prompt()).not.toContain('直線に(L)');
+    ta.input('AR');
+    ta.point({ x: 5, y: -5 });
+    expect(verts()[0][2]).toBeCloseTo(1, 6); // 半円（ふくらみ 1）
+    const tl = new GripTool(host, entityGrips(d.entities[0], d, dim)[1].p, 1e-9);
+    expect(tl.prompt()).toContain('直線に(L)');
+    tl.input('L');
+    expect(verts()[0][2]).toBe(0);
+  });
+
+  it('ビューポートの角: 向かいの角を止めて大きさを変える。縮尺と、用紙の上の図面の位置は変わらない', () => {
+    const vp = {
+      ...baseProps(),
+      type: 'viewport',
+      c: { x: 100, y: 100 },
+      w: 40,
+      h: 20,
+      viewCenter: { x: 500, y: 500 },
+      viewHeight: 200,
+      twist: 0,
+      on: true,
+    } as Entity;
+    const g = grips(vp);
+    expect(g).toHaveLength(5);
+    close(g[3].p, { x: 120, y: 110 });
+    const r = g[3].stretch({ x: 140, y: 130 }) as Extract<Entity, { type: 'viewport' }>;
+    expect(r.w).toBeCloseTo(60, 9);
+    expect(r.h).toBeCloseTo(40, 9);
+    close(r.c, { x: 110, y: 110 });
+    expect(r.viewHeight / r.h).toBeCloseTo(10, 9);
+    // 用紙の (100,100) には、前も後もモデルの (500,500) が見える
+    close({ x: r.viewCenter.x + (100 - r.c.x) * 10, y: r.viewCenter.y + (100 - r.c.y) * 10 }, { x: 500, y: 500 });
+    expect(g[3].stretch({ x: 80, y: 130 })).toBeNull();
+  });
+
+  it('ブロック参照の属性: 属性ごとのグリップで、その属性だけ動かす。見えない属性は出さない', () => {
+    const att = (tag: string, x: number, invisible = false): TextEntity => ({
+      ...baseProps(),
+      type: 'text',
+      p: { x, y: 0 },
+      height: 2.5,
+      rotation: 0,
+      value: 'v',
+      widthFactor: 1,
+      oblique: 0,
+      hAlign: 0,
+      vAlign: 0,
+      style: 'STANDARD',
+      tag,
+      ...(invisible ? { invisible: true } : {}),
+    });
+    const ins = {
+      ...baseProps(),
+      type: 'insert',
+      block: 'B',
+      p: { x: 0, y: 0 },
+      sx: 1,
+      sy: 1,
+      rotation: 0,
+      cols: 1,
+      rows: 1,
+      colSpacing: 0,
+      rowSpacing: 0,
+      attribs: [att('A', 5), att('B', 10, true)],
+    } as Entity;
+    const g = grips(ins);
+    expect(g.map((x) => x.p)).toEqual([{ x: 0, y: 0 }, { x: 5, y: 0 }]);
+    const r = g[1].stretch({ x: 7, y: 3 }) as Extract<Entity, { type: 'insert' }>;
+    expect(r.p).toEqual({ x: 0, y: 0 });
+    expect(r.attribs[0].p).toEqual({ x: 7, y: 3 });
+    expect(r.attribs[1].p).toEqual({ x: 10, y: 0 });
+  });
+});

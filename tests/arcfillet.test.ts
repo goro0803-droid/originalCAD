@@ -151,7 +151,8 @@ describe('円弧・円のフィレット', () => {
     const a = arc(0, 0, 10, 0, 180);
     expect(cornerAny(a, P(0, 10), a, P(10, 0), fil(1))).toBe('同じ図形です。別の図形を選んでください');
     const pl: PolylineEntity = { ...baseProps(), type: 'polyline', closed: false, width: 0, vertices: [{ x: 0, y: 0, bulge: 0 }, { x: 10, y: 0, bulge: 0 }] };
-    expect(cornerAny(pl, P(5, 0), a, P(0, 10), fil(1))).toBe('ポリラインと円弧・円はつなげません');
+    // ポリラインと円弧は 0.42.0 から 1 本につなげる（polycurvefillet）。楕円・スプラインとポリラインはつなげない
+    expect(typeof cornerAny(pl, P(5, 0), a, P(0, 10), fil(1))).toBe('object');
     expect(cornerAny(line(-20, 0, 20, 0), P(15, 0), a, P(0, 10), { k: 'chamfer', d1: 1, d2: 1 })).toBe('面取りできるのは線・ポリラインです');
   });
 });

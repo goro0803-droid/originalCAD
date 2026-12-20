@@ -6,6 +6,7 @@
  *   開いたポリラインは 2 つに分かれることがあり、閉じたポリラインは 2 か所以上の交点の間を切って開いたポリラインになる
  * - 延長: 開いたポリラインの、クリックに近い端の区間（直線なら真っすぐ、円弧ならその円に沿って）を次の境界まで伸ばす
  */
+import { curvePointsOnCarrier, curvePointsOnPiece, curvesOf, extendEllipse, extendSpline, trimEllipse, trimSpline } from './curvetrim.ts';
 import { extendEntity, trimEntity } from './edit.ts';
 import type { Entity, PolyVertex, PolylineEntity } from './entities.ts';
 import {
@@ -61,12 +62,12 @@ function hits(p: Piece, q: Piece): Vec2[] {
   return circleCircleIntersect(a.c, a.r, b.c, b.r).filter((x) => onArc(a, x) && onArc(b, x));
 }
 
-/** 境界にする図形（自分以外）の区間。楕円・スプラインは折れ線で近似する */
+/** 境界にする図形（自分以外）の区間。楕円・スプラインは curvesOf で別に扱う */
 function edgePieces(edges: Iterable<Entity>, self: Entity): Piece[] {
   const out: Piece[] = [];
   for (const e of edges) {
     if (e.id === self.id) continue;
-    const path = pathOf(e, true);
+    const path = pathOf(e);
     if (path) out.push(...path.pieces);
   }
   return out;
@@ -78,10 +79,12 @@ export function trimPolyline(e: PolylineEntity, pick: Vec2, edges: Iterable<Enti
   if (!path) return $t`長さのないポリラインはトリムできません`;
   const L = path.length;
   const others = edgePieces(edges, e);
+  const curves = curvesOf(edges, e);
   const cuts: number[] = [];
   let acc = 0;
   for (const p of path.pieces) {
     for (const q of others) for (const x of hits(p, q)) cuts.push(acc + along(p, x));
+    for (const x of curvePointsOnPiece(curves, p)) cuts.push(acc + along(p, x));
     acc += p.L;
   }
   const sp = lengthAt(path, pick);
@@ -134,6 +137,7 @@ export function extendPolyline(e: PolylineEntity, pick: Vec2, edges: Iterable<En
   const p = segmentPiece(e, idx);
   if (!p) return $t`端の区間の長さが 0 なので延長できません`;
   const others = edgePieces(edges, e);
+  const curves = curvesOf(edges, e);
   const setVertex = (i: number, q: Vec2, bulge?: number): PolylineEntity => ({
     ...e,
     vertices: v.map((w, j): PolyVertex => {
@@ -165,6 +169,10 @@ export function extendPolyline(e: PolylineEntity, pick: Vec2, edges: Iterable<En
         if (t > 1 + TOL && t < best) best = t;
       }
     }
+    for (const x of curvePointsOnPiece(curves, p, true)) {
+      const t = dot(sub(x, P0), d) / dd;
+      if (t > 1 + TOL && t < best) best = t;
+    }
     if (best === Infinity) return $t`延長先の境界になる図形がありません`;
     const q = { x: P0.x + d.x * best, y: P0.y + d.y * best };
     return setVertex(atEnd ? n - 1 : 0, q);
@@ -175,8 +183,9 @@ export function extendPolyline(e: PolylineEntity, pick: Vec2, edges: Iterable<En
   const dir = Math.sign(p.sw);
   const endAng = atEnd ? p.a0 + p.sw : p.a0;
   let best = Infinity;
-  for (const q of others) {
-    const xs = q.k === 'seg' ? segCircleIntersect(q.a, q.b, p.c, p.r, true) : circleCircleIntersect(p.c, p.r, q.c, q.r).filter((x) => onArc(q, x));
+  const curveXs = curvePointsOnPiece(curves, p, true);
+  for (const q of [...others, null]) {
+    const xs = !q ? curveXs : q.k === 'seg' ? segCircleIntersect(q.a, q.b, p.c, p.r, true) : circleCircleIntersect(p.c, p.r, q.c, q.r).filter((x) => onArc(q, x));
     for (const x of xs) {
       const a = angleOf(p.c, x);
       // 端から先へ（終わりの端は回る向き、始めの端は逆向き）どれだけ回るか
@@ -190,12 +199,20 @@ export function extendPolyline(e: PolylineEntity, pick: Vec2, edges: Iterable<En
   return setVertex(atEnd ? n - 1 : 0, polar(p.c, p.r, newAng), bulge);
 }
 
-/** トリム（線・円弧・円・ポリライン） */
+/** トリム（線・円弧・円・ポリライン・楕円・スプライン） */
 export function trimAny(e: Entity, pick: Vec2, edges: Iterable<Entity>): Entity[] | string {
-  return e.type === 'polyline' ? trimPolyline(e, pick, edges) : trimEntity(e, pick, edges);
+  const list = [...edges];
+  if (e.type === 'polyline') return trimPolyline(e, pick, list);
+  if (e.type === 'ellipse') return trimEllipse(e, pick, list);
+  if (e.type === 'spline') return trimSpline(e, pick, list);
+  return trimEntity(e, pick, list, curvePointsOnCarrier(e, list));
 }
 
-/** 延長（線・円弧・開いたポリライン） */
+/** 延長（線・円弧・開いたポリライン・楕円弧・開いたスプライン） */
 export function extendAny(e: Entity, pick: Vec2, edges: Iterable<Entity>): Entity | string {
-  return e.type === 'polyline' ? extendPolyline(e, pick, edges) : extendEntity(e, pick, edges);
+  const list = [...edges];
+  if (e.type === 'polyline') return extendPolyline(e, pick, list);
+  if (e.type === 'ellipse') return extendEllipse(e, pick, list);
+  if (e.type === 'spline') return extendSpline(e, pick, list);
+  return extendEntity(e, pick, list, curvePointsOnCarrier(e, list));
 }

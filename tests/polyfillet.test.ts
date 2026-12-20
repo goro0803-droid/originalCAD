@@ -73,11 +73,14 @@ describe('同じポリラインの角', () => {
     expect(xy(r)).toEqual([[0, 125], [0, 0], [100, 0]]);
   });
 
-  it('できないとき: 同じ区間・離れた区間・円弧の区間・半径が大きすぎる', () => {
+  it('できないとき: 同じ区間・離れた区間・円弧の区間（隣り合わない）・面取り・半径が大きすぎる', () => {
     const pl = poly([[0, 0], [100, 0], [100, 100], [0, 100], [0, 200, 1], [50, 200]]);
     expect(typeof cornerAny(pl, { x: 50, y: 0 }, pl, { x: 60, y: 0 }, fil(5))).toBe('string');
     expect(typeof cornerAny(pl, { x: 50, y: 0 }, pl, { x: 50, y: 100 }, fil(5))).toBe('string');
-    expect(typeof cornerAny(pl, { x: 25, y: 176 }, pl, { x: 0, y: 150 }, fil(5))).toBe('string');
+    expect(typeof cornerAny(pl, { x: 25, y: 176 }, pl, { x: 100, y: 50 }, fil(5))).toBe('string');
+    expect(typeof cornerAny(pl, { x: 25, y: 176 }, pl, { x: 0, y: 150 }, { k: 'chamfer', d1: 5, d2: 5 })).toBe('string');
+    // 隣り合う直線と円弧の区間は 0.42.0 から丸められる
+    expect(typeof cornerAny(pl, { x: 25, y: 176 }, pl, { x: 0, y: 150 }, fil(5))).toBe('object');
     expect(typeof cornerAny(pl, { x: 50, y: 0 }, pl, { x: 100, y: 50 }, fil(500))).toBe('string');
   });
 });

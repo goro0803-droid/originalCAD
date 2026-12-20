@@ -9,9 +9,11 @@
  * 線どうしは edit.ts の filletLines・chamferLines（円弧・線を別の図形として足す）。円弧・円を含むフィレットは arcfillet.ts。
  */
 import { filletCurves, isFilletCurve } from './arcfillet.ts';
-import { chamferLines, filletLines } from './edit.ts';
+import { filletGeneral, isCurveFilletable } from './curvefillet.ts';
+import { baseOf, chamferLines, filletLines } from './edit.ts';
 import type { Entity, LineEntity, PolyVertex, PolylineEntity } from './entities.ts';
-import { add, cross, dist, dot, lineLineIntersect, mul, sub, type Vec2 } from './geometry.ts';
+import { add, bulgeToArc, cross, dist, dot, lineLineIntersect, mul, sub, type Vec2 } from './geometry.ts';
+import { joinCurveCorner, sameCurveCorner, segmentEntity } from './polycurvefillet.ts';
 import { $t } from '../i18n/index.ts';
 
 const EPS = 1e-9;
@@ -284,18 +286,79 @@ function joinCorner(e1: LineEntity | PolylineEntity, p1: Vec2, e2: LineEntity | 
 // 入り口
 // ---------------------------------------------------------------------------
 
-/** 2 つ選んだ図形の角（線どうしは今までどおり、ポリラインを含むときはここ） */
-export function cornerAny(e1: Entity, p1: Vec2, e2: Entity, p2: Vec2, spec: CornerSpec): CornerEdit | string {
-  const round = (e: Entity): boolean => e.type === 'arc' || e.type === 'circle';
-  if (round(e1) || round(e2)) {
-    // 円弧・円は、フィレットだけ（AutoCAD と同じく面取りはできない）
+const curvy = (e: Entity): boolean => e.type === 'ellipse' || e.type === 'spline';
+const round = (e: Entity): boolean => e.type === 'arc' || e.type === 'circle';
+
+/**
+ * トリムしないモード: 元の図形は変えず、つなぐ円弧（面取りの線）だけを足す。
+ * ポリラインは選んだ区間を線・円弧として扱う
+ */
+function cornerNoTrim(e1: Entity, p1: Vec2, e2: Entity, p2: Vec2, spec: CornerSpec): CornerEdit | string {
+  if (e1.id === e2.id && e1.type !== 'polyline') return $t`同じ図形です。別の図形を選んでください`;
+  if (e1.type === 'polyline' && e1.id === e2.id && segmentIndexAt(e1, p1) === segmentIndexAt(e1, p2))
+    return $t`同じ区間です。別の区間を選んでください`;
+  const asCurve = (e: Entity, p: Vec2): Entity => (e.type === 'polyline' ? segmentEntity(e, segmentIndexAt(e, p)) : e);
+  const a = asCurve(e1, p1);
+  const b = asCurve(e2, p2);
+  let extra: Entity[] = [];
+  if (spec.k === 'chamfer') {
+    if (a.type !== 'line' || b.type !== 'line')
+      return round(a) || round(b) || curvy(a) || curvy(b) ? $t`面取りできるのは線・ポリラインです` : $t`円弧の区間は角にできません。直線の区間を選んでください`;
+    const r = chamferLines(a, p1, b, p2, spec.d1, spec.d2);
+    if (typeof r === 'string') return r;
+    if (r.extra) extra = [r.extra];
+  } else if (curvy(a) || curvy(b)) {
+    if (!isCurveFilletable(a) || !isCurveFilletable(b)) return $t`フィレットできるのは線・円弧・円・楕円・スプライン・ポリラインです`;
+    const r = filletGeneral(a, p1, b, p2, spec.r);
+    if (typeof r === 'string') return r;
+    extra = r.add;
+  } else if (a.type === 'line' && b.type === 'line') {
+    const r = filletLines(a, p1, b, p2, spec.r);
+    if (typeof r === 'string') return r;
+    if (r.extra) extra = [r.extra];
+  } else {
+    if (!isFilletCurve(a) || !isFilletCurve(b)) return $t`フィレットできるのは線・円弧・円・楕円・スプライン・ポリラインです`;
+    const r = filletCurves(a, p1, b, p2, spec.r);
+    if (typeof r === 'string') return r;
+    extra = r.add;
+  }
+  if (!extra.length) return $t`トリムしないモードでは、半径 0 のフィレット・距離 0 の面取りは何も変わりません`;
+  return { replace: [], remove: [], add: extra };
+}
+
+/** 2 つ選んだ図形の角。noTrim なら元の図形は変えず、つなぐ円弧（面取りの線）だけを足す */
+export function cornerAny(e1: Entity, p1: Vec2, e2: Entity, p2: Vec2, spec: CornerSpec, noTrim = false): CornerEdit | string {
+  if (noTrim) return cornerNoTrim(e1, p1, e2, p2, spec);
+  if (curvy(e1) || curvy(e2)) {
     if (spec.k !== 'fillet') return $t`面取りできるのは線・ポリラインです`;
-    if (!isFilletCurve(e1) || !isFilletCurve(e2))
-      return e1.type === 'polyline' || e2.type === 'polyline' ? $t`ポリラインと円弧・円はつなげません` : $t`フィレットできるのは線・円弧・円・ポリラインです`;
+    if (e1.type === 'polyline' || e2.type === 'polyline') return $t`ポリラインと楕円・スプラインはつなげません`;
+    if (!isCurveFilletable(e1) || !isCurveFilletable(e2)) return $t`フィレットできるのは線・円弧・円・楕円・スプライン・ポリラインです`;
+    return filletGeneral(e1, p1, e2, p2, spec.r);
+  }
+  // ポリラインの円弧の区間を選んだか
+  const arcSeg = (e: Entity, p: Vec2): boolean => e.type === 'polyline' && !straight(e.vertices[segmentIndexAt(e, p)]?.bulge ?? 0);
+  if (round(e1) || round(e2) || arcSeg(e1, p1) || arcSeg(e2, p2)) {
+    // 円弧・円は、フィレットだけ（AutoCAD と同じく面取りはできない）
+    if (spec.k !== 'fillet')
+      return round(e1) || round(e2) ? $t`面取りできるのは線・ポリラインです` : $t`円弧の区間は角にできません。直線の区間を選んでください`;
+    if (e1.type === 'polyline' && e1.id === e2.id) {
+      const s1 = segmentIndexAt(e1, p1);
+      const s2 = segmentIndexAt(e1, p2);
+      const nS = e1.closed ? e1.vertices.length : e1.vertices.length - 1;
+      const next = (s: number): number => (e1.closed ? (s + 1) % nS : s + 1);
+      if (s1 === s2) return $t`同じ区間です。別の区間を選んでください`;
+      let r: PolylineEntity | string;
+      if (next(s1) === s2) r = sameCurveCorner(e1, s1, p1, p2, spec.r);
+      else if (next(s2) === s1) r = sameCurveCorner(e1, s2, p2, p1, spec.r);
+      else return $t`円弧の区間を含む角は、隣り合う区間を選んでください`;
+      return typeof r === 'string' ? r : { replace: [[e1, r]], remove: [], add: [] };
+    }
+    if (e1.type === 'polyline' || e2.type === 'polyline') return joinCurveCorner(e1, p1, e2, p2, spec.r, segmentIndexAt);
+    if (!isFilletCurve(e1) || !isFilletCurve(e2)) return $t`フィレットできるのは線・円弧・円・楕円・スプライン・ポリラインです`;
     return filletCurves(e1, p1, e2, p2, spec.r);
   }
   const ok = (e: Entity): e is LineEntity | PolylineEntity => e.type === 'line' || e.type === 'polyline';
-  if (!ok(e1) || !ok(e2)) return spec.k === 'fillet' ? $t`フィレットできるのは線・円弧・円・ポリラインです` : $t`面取りできるのは線・ポリラインです`;
+  if (!ok(e1) || !ok(e2)) return spec.k === 'fillet' ? $t`フィレットできるのは線・円弧・円・楕円・スプライン・ポリラインです` : $t`面取りできるのは線・ポリラインです`;
   if (e1.type === 'line' && e2.type === 'line') {
     if (e1.id === e2.id) return $t`同じ線です。別の線を選んでください`;
     const r = spec.k === 'fillet' ? filletLines(e1, p1, e2, p2, spec.r) : chamferLines(e1, p1, e2, p2, spec.d1, spec.d2);
@@ -321,6 +384,8 @@ export interface PolylineAllResult {
   done: number;
   /** 区間が短くてできなかった角の数 */
   short: number;
+  /** 角ごとのつなぐ円弧・面取りの線（トリムしないモードで足すもの） */
+  pieces: Entity[];
 }
 
 /** ポリライン(P): すべての角をまとめて丸める（面取りする） */
@@ -373,5 +438,12 @@ export function cornerPolylineAll(e: PolylineEntity, spec: CornerSpec): Polyline
     if (short) return spec.k === 'fillet' ? $t`区間が短すぎて、丸められる角がありません` : $t`区間が短すぎて、面取りできる角がありません`;
     return spec.k === 'fillet' ? $t`丸められる角がありません` : $t`面取りできる角がありません`;
   }
-  return { result: { ...e, vertices: tidy(applyCorners(v, corners), e.closed) }, done: corners.length, short };
+  const pieces: Entity[] = [];
+  for (const c of corners) {
+    if (!straight(c.bulge)) {
+      const { arc } = bulgeToArc(c.T1, c.T2, c.bulge);
+      pieces.push({ ...baseOf(e), type: 'arc', c: arc.c, r: arc.r, a0: arc.a0, a1: arc.a1 });
+    } else if (dist(c.T1, c.T2) > EPS) pieces.push({ ...baseOf(e), type: 'line', p1: { x: c.T1.x, y: c.T1.y }, p2: { x: c.T2.x, y: c.T2.y } });
+  }
+  return { result: { ...e, vertices: tidy(applyCorners(v, corners), e.closed) }, done: corners.length, short, pieces };
 }

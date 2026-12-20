@@ -52,6 +52,11 @@ function computeSpline(e: SplineEntity): Vec2[] {
   return out;
 }
 
+/** スプラインの媒介変数 u の点（次数 p・制御点 P・重み W・ノット U） */
+export function splinePointAt(d: { p: number; P: Vec2[]; W: number[]; U: number[] }, u: number): Vec2 {
+  return deBoor(u, d.p, d.U, d.P, d.W.length === d.P.length ? d.W : null);
+}
+
 function deBoor(u: number, p: number, U: number[], P: Vec2[], W: number[] | null): Vec2 {
   const nCtrl = P.length;
   let k = p;
