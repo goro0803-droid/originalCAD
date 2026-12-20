@@ -90,7 +90,8 @@ import { $t, currentLang, rememberReopen, saveLang } from '../i18n/index.ts';
 import { openOptionsDialog } from './optionsDialog.ts';
 import { openLinetypeManager } from './linetypeDialog.ts';
 import { openAttDefDialog, openAttribDialog } from './attDialog.ts';
-import { isAttDef, type AttDefDialogResult, type AttDefForm, type AttribRow } from '../core/attdef.ts';
+import { attSyncChanges, isAttDef, type AttDefDialogResult, type AttDefForm, type AttribRow } from '../core/attdef.ts';
+import { blockEditError, blockEditResult, openBlockDoc } from '../core/blockedit.ts';
 import { editAttDef, editInsertAttribs } from '../tools/attdef.ts';
 
 export interface AppElements {
@@ -174,6 +175,19 @@ export class App implements CommandHost {
   private paperModelDl: DisplayList | null = null;
   private vpDls = new Map<ViewportEntity, DisplayList>();
   private vpDlVersion = -1;
+  /** ブロックの編集中（BEDIT）のとき、元の図面とその表示の状態を預かっておく */
+  private blockEdit: {
+    name: string;
+    outer: CadDocument;
+    history: History;
+    savedVersion: number;
+    space: string | null;
+    spaceViews: Map<string, { cx: number; cy: number; scale: number }>;
+    view: { cx: number; cy: number; scale: number };
+    origin: Vec2;
+  } | null = null;
+  /** ブロックの編集中に、作図領域の上に出す帯（名前と閉じるボタン） */
+  private beditBar: HTMLElement;
 
   constructor(els: AppElements) {
     this.els = els;
@@ -184,6 +198,9 @@ export class App implements CommandHost {
     ensureLayouts(this.doc);
     this.tabsEl = el('div', 'layout-tabs');
     els.canvas.parentElement!.appendChild(this.tabsEl);
+    this.beditBar = el('div', 'bedit-bar');
+    this.beditBar.hidden = true;
+    els.canvas.parentElement!.appendChild(this.beditBar);
     this.history.onChange = () => this.onDocChanged();
     this.setupCanvas();
     this.setupKeyboard();
@@ -478,6 +495,11 @@ export class App implements CommandHost {
       void editInsertAttribs(this, e).then(() => this.requestRender());
       return;
     }
+    // 属性のないブロック参照は、ブロックの編集（AutoCAD と同じ）
+    if (e.type === 'insert' && !this.blockEdit && !blockEditError(this.doc, e.block)) {
+      this.beditStart(e.block);
+      return;
+    }
     if (e.type === 'text' || e.type === 'mtext' || e.type === 'dimension') {
       const t = new TextEditTool(this, e, true);
       this.tool = t;
@@ -522,6 +544,7 @@ export class App implements CommandHost {
 
   /** オプション（OP）。言語を切り替えたら、画面を読み込み直す */
   async options(): Promise<void> {
+    if (this.inBlockEditor()) return;
     const r = await openOptionsDialog(currentLang());
     if (!r || r.lang === currentLang()) {
       this.focusCommand();
@@ -545,15 +568,20 @@ export class App implements CommandHost {
 
   /** 保存していない変更があるか */
   isDirty(): boolean {
+    // ブロックの編集中は、元の図面か、編集中のブロックに変更があれば
+    const b = this.blockEdit;
+    if (b && b.outer.version !== b.savedVersion) return true;
     return this.doc.version !== this.savedVersion;
   }
 
   /** 保存していない変更があれば、捨ててよいか確かめる */
   private async confirmDiscard(what: string): Promise<boolean> {
+    if (this.inBlockEditor()) return false;
     return !this.isDirty() || confirmAsk($t`保存していない変更があります。変更を捨てて${what}か？`);
   }
 
   async openFile(): Promise<void> {
+    if (this.inBlockEditor()) return;
     try {
       const f = await openFileDialog(OPEN_ACCEPT);
       if (f && (await this.confirmDiscard($t`開きます`))) await this.openBytes(f.name, f.bytes, f.path);
@@ -684,6 +712,7 @@ export class App implements CommandHost {
 
   /** 別の図面ファイルを外部参照として付け、置く場所を指定する（XA） */
   async attachXref(): Promise<void> {
+    if (this.inBlockEditor()) return;
     try {
       const f = await openFileDialog(OPEN_ACCEPT);
       this.focusCommand();
@@ -716,6 +745,7 @@ export class App implements CommandHost {
 
   /** 外部参照の管理画面（XR） */
   async xrefManager(): Promise<void> {
+    if (this.inBlockEditor()) return;
     await openXrefDialog({
       rows: () =>
         xrefBlocks(this.doc).map((b) => {
@@ -804,6 +834,7 @@ export class App implements CommandHost {
   private saving = false;
 
   async saveFile(): Promise<void> {
+    if (this.inBlockEditor()) return;
     if (this.saving) return;
     this.saving = true;
     try {
@@ -845,6 +876,17 @@ export class App implements CommandHost {
   }
 
   setDocument(doc: CadDocument): void {
+    this.blockEdit = null;
+    this.updateBeditBar();
+    this.activate(doc, new History(doc), doc.version);
+    const b = entitiesBBox(doc.entities.filter((e) => !e.paperSpace), doc);
+    this.origin = boxValid(b) ? { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 } : { x: 0, y: 0 };
+    this.zoomExtents();
+    this.refreshPanels();
+  }
+
+  /** 図面を切り替える（表示・選択・元に戻すの記録を、その図面のものにする） */
+  private activate(doc: CadDocument, history: History, savedVersion: number): void {
     this.tool?.abandon();
     this.tool = null;
     this.doc = doc;
@@ -859,20 +901,169 @@ export class App implements CommandHost {
     this.vpEdit = null;
     this.paperModelDl = null;
     this.vpDls.clear();
-    this.savedVersion = doc.version;
-    this.history = new History(doc);
+    this.savedVersion = savedVersion;
+    this.history = history;
     this.history.onChange = () => this.onDocChanged();
     this.selection = new Set();
     this.lastPoint = null;
     this.viewStack = [];
     this.snapped = null;
-    const b = entitiesBBox(doc.entities.filter((e) => !e.paperSpace), doc);
-    this.origin = boxValid(b) ? { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 } : { x: 0, y: 0 };
+    this.gripCache = null;
     this.dl = null;
     this.selDl = null;
     this.resetPrompt();
+  }
+
+  // ===========================================================================
+  // ブロックの編集（BEDIT・BSAVE・BCLOSE）
+  // ===========================================================================
+
+  /** 編集中のブロックの名前（編集中でなければ null） */
+  blockEditName(): string | null {
+    return this.blockEdit?.name ?? null;
+  }
+
+  /** ブロックの編集中ならできないことを知らせて true */
+  private inBlockEditor(): boolean {
+    if (!this.blockEdit) return false;
+    this.log($t`ブロックの編集中はできません。先に BCLOSE（または上の「保存して閉じる」）でブロックの編集を閉じてください`, 'error');
+    return true;
+  }
+
+  /** ブロックの編集を始める。中の図形を、基点が原点（0,0）に来るように開く */
+  beditStart(name: string): void {
+    if (this.blockEdit) {
+      this.log($t`もうブロック「${this.blockEdit.name}」を編集しています。先に BCLOSE で閉じてください`, 'error');
+      return;
+    }
+    const err = blockEditError(this.doc, name);
+    if (err) {
+      this.log(err, 'error');
+      return;
+    }
+    this.exitViewport();
+    const outer = this.doc;
+    const blk = outer.getBlock(name)!;
+    this.blockEdit = {
+      name: blk.name,
+      outer,
+      history: this.history,
+      savedVersion: this.savedVersion,
+      space: this.space,
+      spaceViews: new Map(this.spaceViews),
+      view: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale },
+      origin: this.origin,
+    };
+    const inner = openBlockDoc(outer, blk.name);
+    this.activate(inner, new History(inner), inner.version);
+    this.origin = { x: 0, y: 0 };
     this.zoomExtents();
+    this.updateBeditBar();
+    this.updateToggles();
     this.refreshPanels();
+    this.requestRender();
+    this.log($t`ブロック「${blk.name}」の編集を始めました（基点が原点 0,0 です）。ふつうのコマンドで直して、BCLOSE か上の「保存して閉じる」で終わります`);
+    this.focusCommand();
+  }
+
+  /** 編集した中身を元の図面のブロックに入れる（元の図面の、1 回の元に戻す）。できなければ false */
+  private async applyBlockEdit(): Promise<boolean> {
+    const b = this.blockEdit!;
+    let r;
+    try {
+      r = blockEditResult(b.outer, this.doc, b.name);
+    } catch (err) {
+      this.log((err as Error).message, 'error');
+      return false;
+    }
+    let sync = false;
+    if (r.attDefsChanged && attSyncChanges(b.outer, b.name).count > 0)
+      sync = await confirmAsk($t`ブロック「${b.name}」の属性定義が変わりました。置いてあるブロック参照の属性も、新しい属性定義に合わせますか？（ATTSYNC と同じ。値は同じタグのものを残します）`);
+    b.history.run($t`ブロックの編集`, (ed) => {
+      for (const l of r.layers) ed.setLayer(l.name, l);
+      for (const l of r.lineTypes) ed.setLineType(l.name, l);
+      for (const x of r.blocks) ed.setBlock(x.name, x);
+      ed.setBlock(b.name, r.block);
+      if (sync) {
+        const c = attSyncChanges(b.outer, b.name);
+        ed.replace(c.pairs);
+        for (const x of c.blocks) ed.setBlock(x.name, x);
+      }
+    });
+    return true;
+  }
+
+  /** ブロックの編集を保存する（閉じない。BSAVE） */
+  async beditSave(): Promise<void> {
+    const b = this.blockEdit;
+    if (!b) {
+      this.log($t`ブロックの編集中ではありません（BEDIT で始めます）`, 'error');
+      return;
+    }
+    if (this.doc.version === this.savedVersion) {
+      this.log($t`ブロック「${b.name}」に変更はありません`);
+      return;
+    }
+    if (!(await this.applyBlockEdit())) return;
+    this.savedVersion = this.doc.version;
+    this.updateTitle();
+    this.log($t`ブロック「${b.name}」を保存しました（図面のブロック参照に反映しました）`);
+    this.focusCommand();
+  }
+
+  /**
+   * ブロックの編集を閉じる（BCLOSE）。save: true = 保存して閉じる、false = 保存せずに閉じる、null = 変更があれば聞く
+   */
+  async beditClose(save: boolean | null = null): Promise<void> {
+    const b = this.blockEdit;
+    if (!b) {
+      this.log($t`ブロックの編集中ではありません（BEDIT で始めます）`, 'error');
+      return;
+    }
+    if (this.tool) {
+      this.tool.abandon();
+      this.endTool();
+    }
+    const changed = this.doc.version !== this.savedVersion;
+    if (changed && save === null) {
+      save = await confirmAsk($t`ブロック「${b.name}」の変更を保存して閉じますか？`);
+      if (!save && !(await confirmAsk($t`ブロック「${b.name}」の変更を捨てて閉じますか？`))) return;
+    } else if (changed && save === false && !(await confirmAsk($t`ブロック「${b.name}」の変更を捨てて閉じますか？`))) return;
+    if (changed && save && !(await this.applyBlockEdit())) return;
+    if (this.blockEdit !== b) return;
+    this.blockEdit = null;
+    this.activate(b.outer, b.history, b.savedVersion);
+    this.space = b.space;
+    this.spaceViews = b.spaceViews;
+    Object.assign(this.view, b.view);
+    this.origin = b.origin;
+    this.updateBeditBar();
+    this.updateToggles();
+    this.refreshPanels();
+    this.requestRender();
+    this.log(changed && save ? $t`ブロック「${b.name}」を保存して、ブロックの編集を閉じました` : $t`ブロック「${b.name}」の編集を閉じました`);
+    this.focusCommand();
+  }
+
+  /** ブロックの編集中の帯（名前と、保存・閉じるボタン） */
+  private updateBeditBar(): void {
+    const bar = this.beditBar;
+    const b = this.blockEdit;
+    bar.hidden = !b;
+    this.els.canvas.parentElement!.classList.toggle('bedit', !!b);
+    bar.replaceChildren();
+    if (!b) return;
+    bar.appendChild(el('span', 'bedit-name', $t`ブロックの編集: ${b.name}`));
+    const btn = (label: string, title: string, fn: () => void): void => {
+      const x = el('button', undefined, label);
+      x.type = 'button';
+      x.title = title;
+      x.addEventListener('click', fn);
+      bar.appendChild(x);
+    };
+    btn($t`保存`, $t`ブロックを保存して、編集を続ける（BSAVE）`, () => void this.beditSave());
+    btn($t`保存して閉じる`, $t`ブロックを保存して、元の図面に戻る（BCLOSE）`, () => void this.beditClose(true));
+    btn($t`保存せずに閉じる`, $t`変更を捨てて、元の図面に戻る`, () => void this.beditClose(false));
   }
 
   private logReport(doc: CadDocument, r: ImportReport, ms: number): void {
@@ -893,6 +1084,7 @@ export class App implements CommandHost {
   private printing = false;
 
   async printDrawing(primary: 'print' | 'pdf' | 'svg' | 'hpgl' = 'print'): Promise<void> {
+    if (this.inBlockEditor()) return;
     if (this.printing) return;
     this.printing = true;
     try {
@@ -1182,7 +1374,7 @@ export class App implements CommandHost {
 
   private updateTitle(): void {
     // 保存していない変更があれば「*」を付ける
-    const name = this.doc.fileName + (this.isDirty() ? ' *' : '');
+    const name = (this.blockEdit ? $t`ブロックの編集: ${this.blockEdit.name} — ` : '') + this.doc.fileName + (this.isDirty() ? ' *' : '');
     this.els.title.textContent = name;
     document.title = `${name} - originalCAD`;
     if (isDesktop) void import('./desktop.ts').then((d) => d.setWindowTitle(document.title));
@@ -1530,6 +1722,7 @@ export class App implements CommandHost {
     const lwo = this.lwOpts();
     drawDisplayList(g, view, this.dl, { dpr, ...lwo });
     if (this.vpEdit) this.drawActiveViewportFrame();
+    if (this.blockEdit) this.drawBlockBase();
 
     if (this.selection.size) {
       if (!this.selDl)
@@ -1561,6 +1754,25 @@ export class App implements CommandHost {
   // レイアウト（ペーパー空間）
   // ===========================================================================
 
+  /** ブロックの編集中の基点（原点）の印 */
+  private drawBlockBase(): void {
+    const g = this.g;
+    const s = this.view.toScreen({ x: 0, y: 0 });
+    g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    g.strokeStyle = '#ff9f1a';
+    g.fillStyle = '#ff9f1a';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(s.x, s.y, 6, 0, Math.PI * 2);
+    g.moveTo(s.x - 12, s.y);
+    g.lineTo(s.x + 12, s.y);
+    g.moveTo(s.x, s.y - 12);
+    g.lineTo(s.x, s.y + 12);
+    g.stroke();
+    g.font = '12px sans-serif';
+    g.fillText($t`基点`, s.x + 9, s.y - 9);
+  }
+
   /** 黒い背景で描くか（レイアウトは白い用紙なので、いつも白地の色で描く） */
   private isDark(): boolean {
     return this.settings.dark && this.space === null;
@@ -1587,6 +1799,7 @@ export class App implements CommandHost {
 
   /** タブの切り替え（null = モデル） */
   switchSpace(space: string | null): void {
+    if (this.inBlockEditor()) return;
     if (this.spaceKey(space) === this.spaceKey(this.space)) return;
     this.exitViewport();
     if (this.tool) {
@@ -1613,6 +1826,8 @@ export class App implements CommandHost {
   private renderTabs(): void {
     const t = this.tabsEl;
     t.replaceChildren();
+    // ブロックの編集中は、モデル・レイアウトの切り替えはしない
+    if (this.blockEdit) return;
     const tab = (label: string, space: string | null): void => {
       const b = el('button', 'layout-tab', label);
       b.type = 'button';
@@ -1640,6 +1855,7 @@ export class App implements CommandHost {
 
   /** レイアウトを追加する（A3 横。用紙いっぱいのビューポートを 1 つ置き、モデル全体を表示する） */
   addLayout(): void {
+    if (this.inBlockEditor()) return;
     const name = newLayoutName(this.doc);
     const L = newLayout(name);
     const m = this.modelExtents();
@@ -1666,6 +1882,7 @@ export class App implements CommandHost {
 
   /** レイアウトの設定（名前・用紙・削除） */
   async layoutSettings(name?: string): Promise<void> {
+    if (this.inBlockEditor()) return;
     const target = name ?? this.space;
     const L = target === null || target === undefined ? undefined : findLayout(this.doc, target);
     if (!L) {

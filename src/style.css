@@ -991,3 +991,32 @@ html[lang='en'] #main:has(#ad-slot:not([hidden])) {
 .dlg-notice {
   max-width: 480px;
 }
+
+/* ブロックの編集中（BEDIT）の帯 */
+.bedit-bar {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 8px;
+  border: 1px solid #ff9f1a;
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  z-index: 2;
+}
+.bedit-bar,
+.bedit-bar button {
+  white-space: nowrap;
+}
+.bedit-bar[hidden] {
+  display: none;
+}
+.bedit-name {
+  font-weight: 600;
+  color: #ff9f1a;
+  margin-right: 4px;
+}

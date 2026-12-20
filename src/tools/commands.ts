@@ -39,6 +39,7 @@ import {
 } from './more2.ts';
 import { LtScaleTool } from './ltscale.ts';
 import { AttDefTool, AttEditTool, AttSyncTool } from './attdef.ts';
+import { BEditTool } from './blockedit.ts';
 import type { Host, Tool } from './tool.ts';
 import { $t } from '../i18n/index.ts';
 
@@ -69,6 +70,11 @@ export interface CommandHost extends Host {
   toggleLineweights(): void;
   /** 線種の管理（LINETYPE） */
   linetypeManager(): Promise<void>;
+  /** ブロックの編集（BEDIT・BSAVE・BCLOSE） */
+  beditStart(name: string): void;
+  beditSave(): Promise<void>;
+  beditClose(save?: boolean | null): Promise<void>;
+  blockEditName(): string | null;
 }
 
 export interface CommandDef {
@@ -101,6 +107,9 @@ export const COMMANDS: CommandDef[] = [
     run: (h) => new AttEditTool(h),
   },
   { id: 'attsync', names: ['ATTSYNC', '属性同期', '属性の同期'], label: $t`属性の同期`, run: (h) => new AttSyncTool(h) },
+  { id: 'bedit', names: ['BE', 'BEDIT', 'ブロック編集', 'ブロックの編集'], label: $t`ブロックの編集`, run: (h) => new BEditTool(h) },
+  { id: 'bsave', names: ['BSAVE', 'ブロック保存'], label: $t`ブロックの編集を保存`, run: (h) => h.beditSave() },
+  { id: 'bclose', names: ['BCLOSE', 'ブロック編集を閉じる'], label: $t`ブロックの編集を閉じる`, run: (h) => h.beditClose(null) },
   { id: 'hatch', names: ['H', 'BH', 'HATCH', 'BHATCH', 'ハッチング', 'ハッチ'], label: $t`ハッチング`, run: (h) => h.hatch() },
   { id: 'xattach', names: ['XA', 'XATTACH', '外部参照アタッチ', 'アタッチ'], label: $t`外部参照のアタッチ`, run: (h) => h.attachXref() },
   { id: 'xref', names: ['XR', 'XREF', 'IMAGE', '外部参照', '外部参照管理'], label: $t`外部参照`, run: (h) => h.xrefManager() },
