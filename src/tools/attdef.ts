@@ -1,8 +1,17 @@
 /**
  * ブロックの属性のコマンド:
- * 属性定義（ATTDEF）・属性の編集（ATTEDIT / EATTEDIT）と、ダブルクリック・ED で使う編集
+ * 属性定義（ATTDEF）・属性の編集（ATTEDIT / EATTEDIT）・属性の同期（ATTSYNC）と、ダブルクリック・ED で使う編集
  */
-import { attDefsOf, isAttDef, promptOf, setAttribValues, type AttDefDialogResult, type AttDefEntity } from '../core/attdef.ts';
+import {
+  attDefsOf,
+  attSyncBlockNames,
+  attSyncChanges,
+  isAttDef,
+  promptOf,
+  setAttribValues,
+  type AttDefDialogResult,
+  type AttDefEntity,
+} from '../core/attdef.ts';
 import type { Entity, InsertEntity, TextEntity } from '../core/entities.ts';
 import { add, applyVec, rotation, type Vec2 } from '../core/geometry.ts';
 import { Tool, type Host } from './tool.ts';
@@ -188,5 +197,117 @@ export class AttEditTool extends Tool {
       return;
     }
     this.edit(e);
+  }
+}
+
+/**
+ * 属性の同期（AutoCAD の ATTSYNC）: ブロックの属性定義を変えたあと、そのブロックのブロック参照の属性を
+ * 今の属性定義に合わせる（値は同じタグのものを残す）。ブロック参照をクリックするか、N で名前を入れる（* ですべて）
+ */
+export class AttSyncTool extends Tool {
+  readonly label = $t`属性の同期`;
+  private byName = false;
+
+  start(): void {
+    super.start();
+    const sel = this.host.selectedEntities();
+    if (sel.length === 1 && sel[0].type === 'insert') this.run([sel[0].block]);
+  }
+
+  prompt(): string {
+    return this.byName
+      ? $t`同期するブロックの名前を入力（* ですべて）[?=一覧]:`
+      : $t`同期するブロック参照を選択 [名前(N)/?=一覧]:`;
+  }
+
+  wantsPoint(): boolean {
+    return false;
+  }
+
+  input(text: string): boolean {
+    const t = text.normalize('NFKC').trim();
+    if (!t) return false;
+    if (t === '?') {
+      const names = attSyncBlockNames(this.host.doc);
+      this.host.log(names.length ? $t`属性のあるブロック: ${names.join('、')}` : $t`属性のあるブロックはありません`);
+      return true;
+    }
+    if (!this.byName && /^n$/i.test(t)) {
+      this.byName = true;
+      this.refresh();
+      return true;
+    }
+    if (t === '*') {
+      const names = attSyncBlockNames(this.host.doc);
+      if (!names.length) {
+        this.host.log($t`属性のあるブロックはありません`);
+        this.host.endTool();
+        return true;
+      }
+      this.run(names, true);
+      return true;
+    }
+    // 名前（選択の段階でも、そのまま名前を入れてよい）
+    const blk = this.host.doc.getBlock(t);
+    if (!blk) {
+      this.host.log($t`「${t}」という名前のブロックはありません（? で一覧）`);
+      return true;
+    }
+    this.run([blk.name]);
+    return true;
+  }
+
+  point(p: Vec2): void {
+    const e = this.host.pick(p);
+    if (!e) return;
+    if (e.type !== 'insert') {
+      this.host.log($t`ブロック参照を選んでください`);
+      return;
+    }
+    this.run([e.block]);
+  }
+
+  /** all: * ですべてを選んだ（1 つずつの確かめはしない） */
+  private run(names: string[], all = false): void {
+    const doc = this.host.doc;
+    const blk = all ? undefined : doc.getBlock(names[0]);
+    if (!all) {
+      if (!blk) {
+        this.host.log($t`ブロック「${names[0]}」が見つかりません`);
+        this.host.endTool();
+        return;
+      }
+      if (blk.flags & 4 || blk.name.includes('|')) {
+        this.host.log($t`外部参照のブロックは同期できません（参照先の図面で直してください）`);
+        this.host.endTool();
+        return;
+      }
+      if (!attSyncBlockNames(doc).some((n) => n.toUpperCase() === blk.name.toUpperCase())) {
+        this.host.log($t`ブロック「${blk.name}」には属性定義がありません`);
+        this.host.endTool();
+        return;
+      }
+    }
+    // 先に数えて、ブロック参照がなければ何もしない
+    const total = names.reduce((n, name) => n + attSyncChanges(doc, name).count, 0);
+    if (!total) {
+      this.host.log(blk ? $t`ブロック「${blk.name}」のブロック参照はありません` : $t`属性のあるブロックのブロック参照はありません`);
+      this.host.endTool();
+      return;
+    }
+    // 1 つずつ順に合わせる（あるブロックの中のブロック参照を合わせたあとの定義を、次で使うため）
+    this.host.commit($t`属性の同期`, (ed) => {
+      for (const name of names) {
+        const c = attSyncChanges(doc, name);
+        ed.replace(c.pairs);
+        for (const b of c.blocks) ed.setBlock(b.name, b);
+      }
+    });
+    this.host.log(
+      blk
+        ? $t`ブロック「${blk.name}」のブロック参照 ${total} 個の属性を、属性定義に合わせました`
+        : $t`${names.length} 個のブロックの、ブロック参照 ${total} 個の属性を、属性定義に合わせました`,
+    );
+    this.host.endTool();
   }
 }

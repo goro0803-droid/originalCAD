@@ -38,7 +38,7 @@ import {
   StretchTool,
 } from './more2.ts';
 import { LtScaleTool } from './ltscale.ts';
-import { AttDefTool, AttEditTool } from './attdef.ts';
+import { AttDefTool, AttEditTool, AttSyncTool } from './attdef.ts';
 import type { Host, Tool } from './tool.ts';
 import { $t } from '../i18n/index.ts';
 
@@ -100,6 +100,7 @@ export const COMMANDS: CommandDef[] = [
     label: $t`属性の編集`,
     run: (h) => new AttEditTool(h),
   },
+  { id: 'attsync', names: ['ATTSYNC', '属性同期', '属性の同期'], label: $t`属性の同期`, run: (h) => new AttSyncTool(h) },
   { id: 'hatch', names: ['H', 'BH', 'HATCH', 'BHATCH', 'ハッチング', 'ハッチ'], label: $t`ハッチング`, run: (h) => h.hatch() },
   { id: 'xattach', names: ['XA', 'XATTACH', '外部参照アタッチ', 'アタッチ'], label: $t`外部参照のアタッチ`, run: (h) => h.attachXref() },
   { id: 'xref', names: ['XR', 'XREF', 'IMAGE', '外部参照', '外部参照管理'], label: $t`外部参照`, run: (h) => h.xrefManager() },

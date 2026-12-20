@@ -108,3 +108,71 @@ export function makeAttribs(
 export function setAttribValues(ins: InsertEntity, values: string[]): InsertEntity {
   return { ...ins, attribs: ins.attribs.map((a, i) => (i < values.length ? { ...a, value: values[i] } : a)) };
 }
+
+/**
+ * ATTSYNC: ブロック参照の属性を、今のブロックの属性定義に合わせて作り直す。
+ * 値は同じタグの属性のものを残し（同じタグが 2 つあれば前から順に）、新しい属性定義は既定値、
+ * 属性定義のなくなった属性は消す。位置・高さ・向き・見えるかどうかは属性定義に合わせる（AutoCAD と同じ）
+ */
+export function syncAttribs(doc: CadDocument, ins: InsertEntity, blk: BlockDef | undefined = doc.getBlock(ins.block)): TextEntity[] {
+  if (!blk) return ins.attribs;
+  const left = [...ins.attribs];
+  const take = (tag: string): TextEntity | undefined => {
+    const i = left.findIndex((a) => (a.tag ?? '') === tag);
+    return i < 0 ? undefined : left.splice(i, 1)[0];
+  };
+  const old = new Map<AttDefEntity, TextEntity | undefined>();
+  for (const d of attDefsIn(blk)) old.set(d, take(d.tag ?? ''));
+  const made = makeAttribs(doc, ins, (d) => old.get(d)?.value, blk);
+  // 残した属性は、もとの番号のまま（選択や元に戻すで追いやすいように）
+  const defs = attDefsIn(blk);
+  return made.map((a, i) => {
+    const prev = old.get(defs[i]);
+    return prev ? { ...a, id: prev.id } : a;
+  });
+}
+
+/** ATTSYNC で変わるもの */
+export interface AttSyncChange {
+  /** 図面（モデル・レイアウト）のブロック参照の、前と後 */
+  pairs: [Entity, Entity][];
+  /** ブロック参照を中に持つほかのブロックの、新しい定義 */
+  blocks: BlockDef[];
+  /** 合わせたブロック参照の数 */
+  count: number;
+}
+
+/** 名前のブロックのブロック参照を、すべて属性定義に合わせる（外部参照の中のブロックは対象外） */
+export function attSyncChanges(doc: CadDocument, name: string): AttSyncChange {
+  const blk = doc.getBlock(name);
+  const out: AttSyncChange = { pairs: [], blocks: [], count: 0 };
+  if (!blk) return out;
+  const target = blk.name.toUpperCase();
+  const isTarget = (e: Entity): e is InsertEntity => e.type === 'insert' && e.block.toUpperCase() === target;
+  const sync = (e: InsertEntity): InsertEntity => {
+    out.count++;
+    return { ...e, attribs: syncAttribs(doc, e, blk) };
+  };
+  for (const e of doc.entities) if (isTarget(e)) out.pairs.push([e, sync(e)]);
+  for (const b of doc.blocks.values()) {
+    // 外部参照のブロック（とその中の名前「参照名|…」）は、参照先のファイルのものなので変えない
+    if (b.flags & 4 || b.name.includes('|') || !b.entities.some(isTarget)) continue;
+    out.blocks.push({ ...b, entities: b.entities.map((e) => (isTarget(e) ? sync(e) : e)) });
+  }
+  return out;
+}
+
+/** 属性定義のあるブロック、または属性付きのブロック参照があるブロックの名前（ATTSYNC で選べるもの） */
+export function attSyncBlockNames(doc: CadDocument): string[] {
+  const names = new Set<string>();
+  for (const b of doc.blocks.values()) if (!(b.flags & 4) && !b.name.includes('|') && !b.name.startsWith('*') && attDefsIn(b).length) names.add(b.name);
+  const withAttribs = (list: Entity[]): void => {
+    for (const e of list) if (e.type === 'insert' && e.attribs.length) {
+      const b = doc.getBlock(e.block);
+      if (b && !(b.flags & 4) && !b.name.includes('|')) names.add(b.name);
+    }
+  };
+  withAttribs(doc.entities);
+  for (const b of doc.blocks.values()) withAttribs(b.entities);
+  return [...names].sort((a, b) => a.localeCompare(b, 'ja'));
+}

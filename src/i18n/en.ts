@@ -1477,4 +1477,20 @@ export const EN: Record<string, string> = {
   "ODA File Converter がないため、DWG で保存できませんでした": "Could not save as DWG because ODA File Converter was not found",
   "AutoCAD・IJCAD の図面。ODA File Converter（別に入れる無料のソフト）で変換します。版は下の「DWG の設定」で選べます": "AutoCAD/IJCAD drawing. Converted with ODA File Converter (free software installed separately). Choose the version under \"DWG settings\" below",
   "DWG の設定": "DWG settings",
+
+  // ---- 0.39.0: 属性の同期（ATTSYNC）
+  "属性の同期": "Attribute sync",
+  "同期するブロックの名前を入力（* ですべて）[?=一覧]:": "Enter the name of the block to sync (* for all) [?=list]:",
+  "同期するブロック参照を選択 [名前(N)/?=一覧]:": "Select a block reference to sync [Name(N)/?=list]:",
+  "属性のあるブロック: {}": "Blocks with attributes: {}",
+  "属性のあるブロックはありません": "There are no blocks with attributes",
+  "「{}」という名前のブロックはありません（? で一覧）": "There is no block named \"{}\" (? to list)",
+  "ブロック参照を選んでください": "Select a block reference",
+  "ブロック「{}」が見つかりません": "Block \"{}\" was not found",
+  "外部参照のブロックは同期できません（参照先の図面で直してください）": "Xref blocks cannot be synced (edit them in the referenced drawing)",
+  "ブロック「{}」には属性定義がありません": "Block \"{}\" has no attribute definitions",
+  "ブロック「{}」のブロック参照はありません": "There are no references to block \"{}\"",
+  "属性のあるブロックのブロック参照はありません": "There are no references to blocks with attributes",
+  "ブロック「{}」のブロック参照 {} 個の属性を、属性定義に合わせました": "Synced the attributes of {1} reference(s) to block \"{0}\" with its attribute definitions",
+  "{} 個のブロックの、ブロック参照 {} 個の属性を、属性定義に合わせました": "Synced the attributes of {1} block reference(s) in {0} block(s) with their attribute definitions",
 };
