@@ -63,6 +63,12 @@ export async function saveFileDialog(
   return name ? { name, path: null } : null;
 }
 
+/** DXF を DWG にする変換（アプリ版だけ。Web 版では null） */
+export function dwgConverter(): ((dxf: Uint8Array, odaVersion: string) => Promise<Uint8Array>) | null {
+  if (!isDesktop) return null;
+  return async (dxf, ver) => (await desktop()).dxfToDwg(dxf, ver);
+}
+
 /** Windows のフォント（C:\Windows\Fonts のファイル）を読む。アプリ版だけで、Web 版では null */
 export async function readSystemFont(name: string): Promise<Uint8Array | null> {
   if (!isDesktop) return null;

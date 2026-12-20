@@ -7,6 +7,7 @@ import { bindAllForSave, xrefBlocks, xrefInfoOf } from '../core/xref.ts';
 import { readDxf, type ImportReport } from './dxf/reader.ts';
 import { dxfR12LayoutNotes, writeDxfR12 } from './dxf/writer.ts';
 import { DEFAULT_DXF_VERSION, dxf2000Notes, writeDxf2000, type DxfVersion } from './dxf/writer2000.ts';
+import { writeDwgVia, type DwgConverter } from './dwgwriter.ts';
 import { readJwc, readJws, readJww } from './jww/reader.ts';
 import { writeJww, type JwwWriteOptions } from './jww/writer.ts';
 import { readP21, readSfc, readSxfZip, writeSxf, writeSxfZip, type SxfWriteOptions } from './sxf/index.ts';
@@ -151,8 +152,10 @@ export interface SaveOptions {
   sxf?: SxfWriteOptions;
   /** DXF: 外部参照を図面に取り込んで（バインドして）保存する */
   bindXrefs?: boolean;
-  /** DXF 2000 以降: 書き出す版（AC1015〜AC1032） */
+  /** DXF 2000 以降・DWG: 書き出す版（AC1015〜AC1032） */
   dxfVersion?: DxfVersion;
+  /** DWG: DXF を DWG にする変換（アプリ版で ODA File Converter を使う。ないときは DWG で保存できない） */
+  toDwg?: DwgConverter;
 }
 
 export interface SaveResult {
@@ -162,7 +165,7 @@ export interface SaveResult {
 }
 
 export interface SaveFormat {
-  id: 'dxf-new' | 'dxf-r12-sjis' | 'jww' | 'jws' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'dgn' | 'iges';
+  id: 'dxf-new' | 'dwg' | 'dxf-r12-sjis' | 'jww' | 'jws' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'dgn' | 'iges';
   label: string;
   ext: string;
   write: (doc: CadDocument, opts?: SaveOptions) => SaveResult | Promise<SaveResult>;
@@ -184,6 +187,23 @@ export const SAVE_FORMATS: SaveFormat[] = [
       }
       if (xs.length) warnings.push($t`外部参照 ${xs.length} 個は参照のまま保存しました（図面を渡すときは、参照先のファイルも一緒に渡してください）`);
       return { bytes: writeDxf2000(doc, { version }), warnings };
+    },
+  },
+  {
+    id: 'dwg',
+    label: $t`DWG（ODA File Converter で変換・Windows 版）`,
+    ext: 'dwg',
+    write: async (doc, opts) => {
+      if (!opts?.toDwg) throw new Error($t`DWG で保存できるのは Windows 版だけです`);
+      const version = opts.dxfVersion ?? DEFAULT_DXF_VERSION;
+      const xs = xrefBlocks(doc);
+      const bind = xs.length > 0 && !!opts.bindXrefs;
+      const r = await writeDwgVia(bind ? bindAllForSave(doc) : doc, version, opts.toDwg);
+      if (bind) {
+        const missing = xs.filter((b) => xrefInfoOf(b).status !== 'loaded').length;
+        r.warnings.push($t`外部参照 ${xs.length} 個を図面に取り込んで保存しました${missing ? $t`（読み込めていない ${missing} 個は中身なし）` : ''}`);
+      } else if (xs.length) r.warnings.push($t`外部参照 ${xs.length} 個は参照のまま保存しました（図面を渡すときは、参照先のファイルも一緒に渡してください）`);
+      return r;
     },
   },
   {

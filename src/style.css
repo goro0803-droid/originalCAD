@@ -551,6 +551,8 @@ html[lang='en'] #main:has(#ad-slot:not([hidden])) {
 }
 .dlg-choice input {
   margin-top: 3px;
+  /* 説明が 2 行になっても丸ボタンを縮めない */
+  flex-shrink: 0;
 }
 .dlg-choice small {
   display: block;

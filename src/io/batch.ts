@@ -17,13 +17,15 @@ import { openCadFile } from './formats.ts';
 import { resolveXrefs, type ReadBytes } from './xref.ts';
 import { writeJww } from './jww/writer.ts';
 import { writeSxf, writeSxfZip } from './sxf/index.ts';
+import { writeDwgVia, type DwgConverter } from './dwgwriter.ts';
 import { $t } from '../i18n/index.ts';
 
-export type BatchTarget = 'dxf' | 'dxf2007' | 'jww' | 'jws' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'pdf' | 'svg' | 'hpgl' | 'dgn' | 'iges';
+export type BatchTarget = 'dxf' | 'dxf2007' | 'dwg' | 'jww' | 'jws' | 'sfc' | 'p21' | 'sfz' | 'p2z' | 'pdf' | 'svg' | 'hpgl' | 'dgn' | 'iges';
 
 export const BATCH_TARGETS: { id: BatchTarget; label: string; ext: string }[] = [
   { id: 'dxf', label: $t`DXF R12（Shift_JIS）`, ext: 'dxf' },
   { id: 'dxf2007', label: $t`DXF 2007（UTF-8・線の太さ・レイアウトも残す）`, ext: 'dxf' },
+  { id: 'dwg', label: $t`DWG 2007（ODA File Converter で変換・Windows 版）`, ext: 'dwg' },
   { id: 'jww', label: $t`JWW（Jw_cad）`, ext: 'jww' },
   { id: 'jws', label: $t`JWS（Jw_cad の図形）`, ext: 'jws' },
   { id: 'sfc', label: $t`SFC（SXF）`, ext: 'sfc' },
@@ -56,6 +58,8 @@ export interface BatchEnv {
   measure?: Measure;
   /** 外部参照の参照先を読む（アプリ版。省略すると外部参照は読み込まない） */
   readXref?: ReadBytes;
+  /** DXF を DWG にする変換（アプリ版。省略すると DWG にはできない） */
+  toDwg?: DwgConverter;
 }
 
 export interface BatchOutput {
@@ -91,6 +95,12 @@ export async function convertDrawing(
       case 'dxf2007':
         out.push({ target: 'dxf2007', ext: 'dxf', bytes: writeDxf2000(doc, { version: 'AC1021' }), warnings: dxf2000Notes(doc) });
         break;
+      case 'dwg': {
+        if (!env.toDwg) throw new Error($t`DWG にできるのは Windows 版だけです`);
+        const r = await writeDwgVia(doc, 'AC1021', env.toDwg);
+        out.push({ target: 'dwg', ext: 'dwg', bytes: r.bytes, warnings: r.warnings });
+        break;
+      }
       case 'jww': {
         const r = writeJww(doc, { paperSize: opts.jwwPaper });
         out.push({ target: 'jww', ext: 'jww', bytes: r.bytes, warnings: [...xrefWarn, ...r.warnings] });

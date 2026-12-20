@@ -1,6 +1,6 @@
 /**
  * 保存ダイアログ。
- * 保存する形式（DXF / JWW / JWS / SFC / P21 / SFZ / P2Z / DGN / IGES）と、JWW・SXF で保存するときの用紙・縮尺を選ぶ。
+ * 保存する形式（DXF / DWG（アプリ版）/ JWW / JWS / SFC / P21 / SFZ / P2Z / DGN / IGES）と、JWW・SXF で保存するときの用紙・縮尺を選ぶ。
  */
 import { boxValid } from '../core/bbox.ts';
 import type { CadDocument } from '../core/document.ts';
@@ -21,6 +21,7 @@ export interface SaveChoice {
 /** 形式ごとの短い説明 */
 const FORMAT_NOTES: Record<SaveFormat['id'], string> = {
   'dxf-new': $t`AutoCAD・IJCAD などで開けます。版は下の「DXF の設定」で選べます`,
+  dwg: $t`AutoCAD・IJCAD の図面。ODA File Converter（別に入れる無料のソフト）で変換します。版は下の「DWG の設定」で選べます`,
   'dxf-r12-sjis': $t`AutoCAD・IJCAD など、ほとんどの CAD で開けます`,
   jww: $t`Jw_cad（Ver.6 以降）で開けます`,
   jws: $t`Jw_cad の図形ファイル。Jw_cad の「図形」コマンドで読み込んで配置できます`,
@@ -51,9 +52,12 @@ export function chooseSaveFormat(doc: CadDocument, formats: SaveFormat[]): Promi
   const fromJww = doc.sourceExtras.jwwHeader !== undefined;
   const fromSxf = doc.sourceExtras.sxf !== undefined;
   const ext = /\.([^.\\/]+)$/.exec(doc.fileName)?.[1].toLowerCase() ?? '';
-  const byExt: Partial<Record<string, SaveFormat['id']>> = { jww: 'jww', jws: 'jws', sfc: 'sfc', p21: 'p21', sfz: 'sfz', p2z: 'p2z', dgn: 'dgn', igs: 'iges', iges: 'iges' };
+  const byExt: Partial<Record<string, SaveFormat['id']>> = { dwg: 'dwg', jww: 'jww', jws: 'jws', sfc: 'sfc', p21: 'p21', sfz: 'sfz', p2z: 'p2z', dgn: 'dgn', igs: 'iges', iges: 'iges' };
   const srcVer = dxfVersionFor(doc.header.acadVer);
-  const initial = byExt[ext] ?? (fromJww ? 'jww' : fromSxf ? 'sfc' : srcVer ? 'dxf-new' : 'dxf-r12-sjis');
+  const has = (id: SaveFormat['id'] | undefined): id is SaveFormat['id'] => !!id && formats.some((f) => f.id === id);
+  const fromExt = byExt[ext];
+  // DWG から開いた図面は、DWG で保存できるとき（アプリ版）は DWG、できないときは DXF 2000 以降
+  const initial = has(fromExt) ? fromExt : fromJww ? 'jww' : fromSxf ? 'sfc' : srcVer ? 'dxf-new' : 'dxf-r12-sjis';
   let jwsMode = false;
   const base = doc.fileName.replace(/\.[^.]*$/, '') || $t`無題`;
 
@@ -143,7 +147,8 @@ export function chooseSaveFormat(doc: CadDocument, formats: SaveFormat[]): Promi
 
   // ---- DXF の設定（2000 以降の版と、外部参照があるときの取り込み）
   const dxfSet = el('fieldset');
-  dxfSet.appendChild(el('legend', undefined, $t`DXF の設定`));
+  const dxfLegend = el('legend', undefined, $t`DXF の設定`);
+  dxfSet.appendChild(dxfLegend);
   const verRow = el('div');
   const verLabel = el('label', undefined, $t`AutoCAD の版 `);
   const verSel = el('select');
@@ -246,8 +251,9 @@ export function chooseSaveFormat(doc: CadDocument, formats: SaveFormat[]): Promi
         ? $t`基準点は、Jw_cad で図形を配置するときにマウスで指す点です。外すと、図面の原点（0,0）が基準点になります。`
         : $t`Jw_cad は用紙の中心が原点です。中央に移動すると、Jw_cad で開いたときに図面が用紙に収まります。`;
     updateNote();
-    dxfSet.style.display = f.id === 'dxf-new' || (f.id === 'dxf-r12-sjis' && nXref) ? '' : 'none';
-    verRow.hidden = f.id !== 'dxf-new';
+    dxfSet.style.display = f.id === 'dxf-new' || f.id === 'dwg' || (f.id === 'dxf-r12-sjis' && nXref) ? '' : 'none';
+    verRow.hidden = f.id !== 'dxf-new' && f.id !== 'dwg';
+    dxfLegend.textContent = f.id === 'dwg' ? $t`DWG の設定` : $t`DXF の設定`;
     fileLine.textContent = $t`ファイル名: ${base}.${f.ext}`;
   };
   for (const r of radios) r.addEventListener('change', updateFormat);
@@ -261,7 +267,7 @@ export function chooseSaveFormat(doc: CadDocument, formats: SaveFormat[]): Promi
     const layout = { paperSize: Number(paperSel.value), scale: Number(scaleSel.value), center: centerBox.checked };
     if (id === 'jww' || id === 'jws') return fromJww ? {} : { jww: layout };
     if (id === 'sfc' || id === 'p21' || id === 'sfz' || id === 'p2z') return fromSxf ? {} : { sxf: layout };
-    if (id === 'dxf-new') return { bindXrefs: !!bindBox?.checked, dxfVersion: verSel.value as DxfVersion };
+    if (id === 'dxf-new' || id === 'dwg') return { bindXrefs: !!bindBox?.checked, dxfVersion: verSel.value as DxfVersion };
     return { bindXrefs: !!bindBox?.checked };
   };
 

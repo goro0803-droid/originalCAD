@@ -1,10 +1,12 @@
 //! originalCAD の Windows アプリ版。
-//! 画面と CAD の処理はすべて Web 版と同じ（TypeScript）で、ここではファイルの読み書きだけを受け持つ。
+//! 画面と CAD の処理はすべて Web 版と同じ（TypeScript）で、ここではファイルの読み書きと、
+//! DWG の保存に使う ODA File Converter（別に入れる無料のソフト）の呼び出しを受け持つ。
 
 // 配布用ではコンソール画面を出さない
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::ipc::{InvokeBody, Request, Response};
 
 /// ファイルを読む（中身はそのままのバイト列で画面側へ返す）
@@ -266,6 +268,115 @@ mod printing {
     }
 }
 
+/// ODA File Converter の本体か（名前が ODAFileConverter.exe のファイル）
+fn is_oda_exe(p: &Path) -> bool {
+    p.is_file()
+        && p.file_name()
+            .and_then(|n| n.to_str())
+            .map(|n| n.eq_ignore_ascii_case("ODAFileConverter.exe"))
+            .unwrap_or(false)
+}
+
+/// ODA File Converter の場所。custom（前に選んだ場所）があればそれを使い、
+/// なければ Program Files\ODA\ODAFileConverter 〇〇\ から、いちばん新しい版を探す。見つからなければ None
+#[tauri::command]
+fn oda_find(custom: Option<String>) -> Option<String> {
+    if let Some(c) = custom.filter(|c| !c.is_empty()) {
+        if is_oda_exe(Path::new(&c)) {
+            return Some(c);
+        }
+    }
+    let mut found: Vec<(Vec<u32>, PathBuf)> = Vec::new();
+    for var in ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"] {
+        let Ok(root) = std::env::var(var) else { continue };
+        let Ok(dir) = std::fs::read_dir(PathBuf::from(root).join("ODA")) else { continue };
+        for e in dir.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if !name.to_ascii_lowercase().starts_with("odafileconverter") {
+                continue;
+            }
+            let exe = e.path().join("ODAFileConverter.exe");
+            if is_oda_exe(&exe) {
+                // フォルダー名の版（例 27.11.0）で新しいものを選ぶ
+                let ver = name
+                    .split(|c: char| !c.is_ascii_digit())
+                    .filter_map(|s| s.parse().ok())
+                    .collect();
+                found.push((ver, exe));
+            }
+        }
+    }
+    found.sort();
+    found.pop().map(|(_, p)| p.to_string_lossy().into_owned())
+}
+
+/// DXF を DWG にする。中身は呼び出しのバイト列（DXF）、ODA File Converter の場所は exe ヘッダー（URL エンコード）、
+/// 版は ver ヘッダー（ACAD2000〜ACAD2018）。一時フォルダーで変換し、できた DWG のバイト列を返す
+#[tauri::command]
+async fn dxf_to_dwg(request: Request<'_>) -> Result<Response, String> {
+    let InvokeBody::Raw(data) = request.body() else {
+        return Err("変換するデータがありません".into());
+    };
+    let data = data.clone();
+    let header = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_string);
+    let exe = PathBuf::from(percent_decode(&header("exe").ok_or("ODA File Converter の場所が指定されていません")?)?);
+    let ver = header("ver").ok_or("DWG の版が指定されていません")?;
+    if !is_oda_exe(&exe) {
+        return Err(format!("ODA File Converter が見つかりません: {}", exe.display()));
+    }
+    if !["ACAD2000", "ACAD2004", "ACAD2007", "ACAD2010", "ACAD2013", "ACAD2018"].contains(&ver.as_str()) {
+        return Err(format!("DWG の版が正しくありません: {ver}"));
+    }
+    tauri::async_runtime::spawn_blocking(move || convert_dwg(&exe, &ver, &data))
+        .await
+        .map_err(|e| format!("DWG への変換が途中で止まりました: {e}"))?
+        .map(Response::new)
+}
+
+fn convert_dwg(exe: &Path, ver: &str, dxf: &[u8]) -> Result<Vec<u8>, String> {
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let work = std::env::temp_dir().join(format!("originalcad-dwg-{}-{nanos}", std::process::id()));
+    let (input, output) = (work.join("in"), work.join("out"));
+    let result = (|| {
+        std::fs::create_dir_all(&input).and_then(|_| std::fs::create_dir_all(&output)).map_err(|e| format!("一時フォルダーを作れませんでした: {e}"))?;
+        std::fs::write(input.join("drawing.dxf"), dxf).map_err(|e| format!("一時ファイルを書けませんでした: {e}"))?;
+        // 使い方: ODAFileConverter 入力フォルダー 出力フォルダー 版 形式 サブフォルダーも(0/1) 修復(0/1) 対象
+        let mut cmd = std::process::Command::new(exe);
+        cmd.arg(&input).arg(&output).args([ver, "DWG", "0", "1", "*.DXF"]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // 黒い画面（コンソール）を出さない
+            cmd.creation_flags(0x0800_0000);
+        }
+        let mut child = cmd.spawn().map_err(|e| format!("ODA File Converter を起動できませんでした: {e}"))?;
+        let start = Instant::now();
+        while child.try_wait().map_err(|e| e.to_string())?.is_none() {
+            if start.elapsed() > Duration::from_secs(300) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("ODA File Converter が 5 分たっても終わらないため、止めました".into());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        if let Ok(b) = std::fs::read(output.join("drawing.dwg")) {
+            if !b.is_empty() {
+                return Ok(b);
+            }
+        }
+        // 失敗すると「drawing.dwg.err」に理由が書かれる
+        let err = std::fs::read_to_string(output.join("drawing.dwg.err")).unwrap_or_default();
+        let why: Vec<&str> = err.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("ODA Warning")).take(3).collect();
+        Err(if why.is_empty() {
+            "ODA File Converter で DWG にできませんでした".into()
+        } else {
+            format!("ODA File Converter で DWG にできませんでした: {}", why.join(" / "))
+        })
+    })();
+    let _ = std::fs::remove_dir_all(&work);
+    result
+}
+
 /// encodeURIComponent した文字列を元に戻す
 fn percent_decode(s: &str) -> Result<String, String> {
     let b = s.as_bytes();
@@ -287,7 +398,7 @@ fn percent_decode(s: &str) -> Result<String, String> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_file, write_file, initial_file, path_exists, list_cad_files, fonts_dir, open_url, list_printers, print_page])
+        .invoke_handler(tauri::generate_handler![read_file, write_file, initial_file, path_exists, list_cad_files, fonts_dir, open_url, list_printers, print_page, oda_find, dxf_to_dwg])
         .run(tauri::generate_context!())
         .expect("originalCAD を起動できませんでした");
 }

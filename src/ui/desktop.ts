@@ -111,6 +111,40 @@ export async function readFontFile(name: string): Promise<Uint8Array | null> {
   return new Uint8Array(await invoke<ArrayBuffer>('read_file', { path }));
 }
 
+/** 前に選んだ ODA File Converter の場所（ふつうの場所に入っていないとき） */
+const ODA_KEY = 'originalcad.odaFileConverter';
+
+/** ODA File Converter の場所。見つからなければ、入れ方を知らせて場所を選んでもらう（キャンセル時は null） */
+async function odaConverterPath(): Promise<string | null> {
+  const saved = localStorage.getItem(ODA_KEY);
+  const found = await invoke<string | null>('oda_find', { custom: saved });
+  if (found) return found;
+  const pick = await ask(
+    $t`DWG で保存するには、ODA File Converter（Open Design Alliance の無料のソフト）が必要です。\n\n入れていないときは、Open Design Alliance のサイト（opendesign.com）の「ODA File Converter」のページから入れてから、もう一度保存してください。\n\nふつうと違う場所に入れたときは、「場所を選ぶ」で ODAFileConverter.exe を選んでください。`,
+    { title: 'originalCAD', kind: 'warning', okLabel: $t`場所を選ぶ…`, cancelLabel: $t`キャンセル` },
+  );
+  if (!pick) return null;
+  const path = await open({
+    title: $t`ODAFileConverter.exe を選ぶ`,
+    multiple: false,
+    directory: false,
+    filters: [{ name: 'ODAFileConverter.exe', extensions: ['exe'] }],
+  });
+  if (typeof path !== 'string') return null;
+  const ok = await invoke<string | null>('oda_find', { custom: path });
+  if (!ok || ok !== path) throw new Error($t`選んだファイルは ODAFileConverter.exe ではありません`);
+  localStorage.setItem(ODA_KEY, path);
+  return path;
+}
+
+/** DXF のバイト列を DWG にする（ODA File Converter を裏で動かす） */
+export async function dxfToDwg(dxf: Uint8Array, odaVersion: string): Promise<Uint8Array> {
+  const exe = await odaConverterPath();
+  if (!exe) throw new Error($t`ODA File Converter がないため、DWG で保存できませんでした`);
+  const buf = await invoke<ArrayBuffer>('dxf_to_dwg', dxf, { headers: { exe: encodeURIComponent(exe), ver: odaVersion } });
+  return new Uint8Array(buf);
+}
+
 export function askOk(message: string): Promise<boolean> {
   return ask(message, { title: 'originalCAD', kind: 'warning', okLabel: $t`はい`, cancelLabel: $t`いいえ` });
 }

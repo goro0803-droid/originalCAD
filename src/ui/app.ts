@@ -54,7 +54,7 @@ import { canvasGlyphMetrics, writeSvg } from '../plot/svg.ts';
 import { PickWindowTool } from '../tools/pickWindow.ts';
 import { buildDisplayList, canvasMeasure, drawDisplayList, type DisplayList } from '../view/renderer.ts';
 import { Viewport } from '../view/viewport.ts';
-import { confirmAsk, isDesktop, openFileDialog, readFilePath, saveFileDialog, readFileIfExists } from './files.ts';
+import { confirmAsk, dwgConverter, isDesktop, openFileDialog, readFilePath, saveFileDialog, readFileIfExists } from './files.ts';
 import { LayersPanel } from './layers.ts';
 import { PropertiesPanel } from './properties.ts';
 import { openBatchDialog } from './batchDialog.ts';
@@ -807,9 +807,16 @@ export class App implements CommandHost {
     if (this.saving) return;
     this.saving = true;
     try {
-      const choice = await chooseSaveFormat(this.doc, SAVE_FORMATS);
+      const toDwg = dwgConverter();
+      // DWG は ODA File Converter を呼べるアプリ版だけ
+      const formats = toDwg ? SAVE_FORMATS : SAVE_FORMATS.filter((f) => f.id !== 'dwg');
+      const choice = await chooseSaveFormat(this.doc, formats);
       if (!choice) return;
       const fmt = choice.format;
+      if (fmt.id === 'dwg') {
+        choice.options.toDwg = toDwg ?? undefined;
+        this.log($t`ODA File Converter で DWG に変換しています…`);
+      }
       const { bytes, warnings } = await fmt.write(this.doc, choice.options);
       const name = (this.doc.fileName.replace(/\.[^.]*$/, '') || $t`無題`) + '.' + fmt.ext;
       const saved = await saveFileDialog(bytes, name, fmt.label, fmt.ext, this.filePath);

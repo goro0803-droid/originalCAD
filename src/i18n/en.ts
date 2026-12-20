@@ -1462,4 +1462,19 @@ export const EN: Record<string, string> = {
   "交わらないため、半径 0 ではつなげません": "The objects do not intersect, so they cannot be joined with radius 0",
   "同じ図形です。別の図形を選んでください": "That is the same object. Select a different object",
   "この半径では、円弧でつなげません": "Cannot connect them with an arc of this radius",
+
+  // ---- 0.38.0: DWG の保存（ODA File Converter）
+  "DWG 2007（ODA File Converter で変換・Windows 版）": "DWG 2007 (converted with ODA File Converter, Windows version)",
+  "DWG にできるのは Windows 版だけです": "Only the Windows version can convert to DWG",
+  "DWG にできませんでした（変換の結果が DWG ではありません）": "Could not create DWG (the converted result is not a DWG file)",
+  "DWG（ODA File Converter で変換・Windows 版）": "DWG (converted with ODA File Converter, Windows version)",
+  "DWG で保存できるのは Windows 版だけです": "Only the Windows version can save as DWG",
+  "ODA File Converter で DWG に変換しています…": "Converting to DWG with ODA File Converter…",
+  "DWG で保存するには、ODA File Converter（Open Design Alliance の無料のソフト）が必要です。\n\n入れていないときは、Open Design Alliance のサイト（opendesign.com）の「ODA File Converter」のページから入れてから、もう一度保存してください。\n\nふつうと違う場所に入れたときは、「場所を選ぶ」で ODAFileConverter.exe を選んでください。": "Saving as DWG requires ODA File Converter (free software from the Open Design Alliance).\n\nIf it is not installed, install it from the \"ODA File Converter\" page on the Open Design Alliance website (opendesign.com), then save again.\n\nIf you installed it in a non-standard location, click \"Choose location\" and select ODAFileConverter.exe.",
+  "場所を選ぶ…": "Choose location…",
+  "ODAFileConverter.exe を選ぶ": "Select ODAFileConverter.exe",
+  "選んだファイルは ODAFileConverter.exe ではありません": "The selected file is not ODAFileConverter.exe",
+  "ODA File Converter がないため、DWG で保存できませんでした": "Could not save as DWG because ODA File Converter was not found",
+  "AutoCAD・IJCAD の図面。ODA File Converter（別に入れる無料のソフト）で変換します。版は下の「DWG の設定」で選べます": "AutoCAD/IJCAD drawing. Converted with ODA File Converter (free software installed separately). Choose the version under \"DWG settings\" below",
+  "DWG の設定": "DWG settings",
 };

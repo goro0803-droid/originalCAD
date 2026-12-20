@@ -112,6 +112,8 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
   const fmtRow = el('div', 'dlg-row');
   const fmtBoxes = new Map<BatchTarget, HTMLInputElement>();
   for (const t of BATCH_TARGETS) {
+    // DWG は ODA File Converter を呼べるアプリ版だけ
+    if (t.id === 'dwg' && !isDesktop) continue;
     const l = el('label', 'dlg-check');
     const c = el('input');
     c.type = 'checkbox';
@@ -317,7 +319,7 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
   });
 
   const readOptions = (): BatchOptions => ({
-    targets: BATCH_TARGETS.map((t) => t.id).filter((id) => fmtBoxes.get(id)!.checked),
+    targets: BATCH_TARGETS.map((t) => t.id).filter((id) => fmtBoxes.get(id)?.checked),
     jwwPaper: Number(jwwPaper.value),
     pdf: { paper: pdfPaper.value, mono: mono.input.checked, lineWidth: Number(lw.value) || 0.18, ctb: currentCtb() },
   });
@@ -367,7 +369,7 @@ export function openBatchDialog(host: BatchDialogHost): Promise<void> {
       await new Promise((r) => setTimeout(r, 0));
       try {
         const bytes = it.path ? (await d!.readPath(it.path)).bytes : new Uint8Array(await it.file!.arrayBuffer());
-        const outs = await convertDrawing(it.name, bytes, opts, { font, svgMetrics, measure: host.measure, readXref: d ? readFileIfExists : undefined }, it.path ?? null);
+        const outs = await convertDrawing(it.name, bytes, opts, { font, svgMetrics, measure: host.measure, readXref: d ? readFileIfExists : undefined, toDwg: d ? d.dxfToDwg : undefined }, it.path ?? null);
         const made: string[] = [];
         const skipped: string[] = [];
         let warnings = 0;

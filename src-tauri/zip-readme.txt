@@ -12,7 +12,8 @@ ZIP を展開して、フォルダーの中の originalCAD.exe をダブルク�
 ・HPGL（プロッター用のファイル .plt）を開く（線と文字を CAD の図形にします）
 ・DGN（MicroStation V7 の図面）を開く・保存する（V8 は読めません）
 ・IGES（機械設計の受け渡し用の形式）の 2D の線を開く・保存する（面・立体は扱いません）
-・DXF・JWW・JWS・SFC・P21・SFZ・P2Z・DGN・IGES で保存（DWG はこれらに変換して保存）
+・DXF・JWW・JWS・SFC・P21・SFZ・P2Z・DGN・IGES で保存
+・DWG で保存（無料の ODA File Converter を別に入れたとき。Open Design Alliance のサイト opendesign.com から入れられます）
   DXF は R12 形式と、2000 以降の形式（AutoCAD 2000〜2018 形式から選ぶ。線の太さ・印刷スタイル・すべてのレイアウトも残ります）を選べます
 ・線の太さの表示（画面下の「線の太さ」かコマンド LWDISPLAY。AutoCAD と同じく図形の線の太さを画面に出します）
   レイヤーの線の太さは、レイヤー一覧の行の右の「既定」「0.50」などを押して変えられます
