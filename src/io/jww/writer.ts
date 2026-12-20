@@ -29,7 +29,9 @@ import {
   aciToPen,
   colorrefToRgb,
   jwLayerName,
+  jwPenWidthMm,
   jwTextSpan,
+  jwWidthUnitMm,
   jwwEntityKey,
   lineTypeToPenStyle,
   paperOf,
@@ -53,6 +55,7 @@ import {
   type JwwSen,
   type JwwTen,
 } from './format.ts';
+import { lineweightOf } from '../pdf/convert.ts';
 import { pdfSheetOf, sheetLabel } from '../pdf/sheet.ts';
 import { $t } from '../../i18n/index.ts';
 
@@ -127,6 +130,7 @@ interface Inherit {
   color: number;
   trueColor?: number;
   lineType: string;
+  lineWeight?: number;
 }
 
 interface Resolved {
@@ -134,6 +138,8 @@ interface Resolved {
   aci: number;
   rgb?: number;
   lineType: string;
+  /** 線の太さ（1/100 mm）。既定のときは undefined */
+  lineWeight?: number;
 }
 
 interface Ctx {
@@ -377,7 +383,11 @@ class JwwBuilder {
     let lineType = e.lineType || 'CONTINUOUS';
     if (lineType.toUpperCase() === 'BYBLOCK') lineType = parent?.lineType ?? 'CONTINUOUS';
     if (lineType.toUpperCase() === 'BYLAYER') lineType = L?.lineType ?? 'CONTINUOUS';
-    return { layer, aci, rgb, lineType };
+    let lw = e.lineWeight;
+    if (lw === undefined || lw === -1) lw = L?.lineWeight;
+    if (lw === -2) lw = parent?.lineWeight;
+    const lineWeight = lw !== undefined && lw >= 0 ? lw : undefined;
+    return { layer, aci, rgb, lineType, lineWeight };
   }
 
   private penOf(r: Resolved): number {
@@ -407,7 +417,21 @@ class JwwBuilder {
   private lineBase(r: Resolved): { base: JwwBase } {
     const slot = this.slotOf(r.layer);
     const style = lineTypeToPenStyle(r.lineType, this.doc.getLineType(r.lineType)?.pattern, this.h);
-    return { base: this.jwBase(slot, style, this.penOf(r)) };
+    const pen = this.penOf(r);
+    const base = this.jwBase(slot, style, pen);
+    base.penWidth = this.penWidthOf(r, pen);
+    return { base };
+  }
+
+  /**
+   * 図形の線幅（Jw_cad の単位）。線の太さが既定か、線色の印刷線幅と同じ太さなら 0（線色の線幅のまま）。
+   * ほかは図面の単位（ドットか 1/100 mm）に直す
+   */
+  private penWidthOf(r: Resolved, pen: number): number {
+    if (r.lineWeight === undefined) return 0;
+    const def = jwPenWidthMm(this.h, pen, 0);
+    if (def !== undefined && lineweightOf(def) === r.lineWeight) return 0;
+    return Math.min(0xffff, Math.max(1, Math.round(r.lineWeight / 100 / jwWidthUnitMm(this.h))));
   }
 
   // ------------------------------------------------------------ 図形
@@ -523,7 +547,7 @@ class JwwBuilder {
 
   private inheritFrom(e: Entity, parent?: Inherit): Inherit {
     const r = this.resolve(e, parent);
-    return { layer: r.layer, color: r.rgb !== undefined ? 7 : r.aci, trueColor: r.rgb, lineType: r.lineType };
+    return { layer: r.layer, color: r.rgb !== undefined ? 7 : r.aci, trueColor: r.rgb, lineType: r.lineType, lineWeight: r.lineWeight };
   }
 
   private emit(e: Entity, ctx: Ctx, parent?: Inherit): void {
@@ -771,7 +795,7 @@ const mojiSpan = (t: JwwMoji): number => Math.hypot(t.x2 - t.x1, t.y2 - t.y1);
 
 /**
  * 作り直した JWW の記録に、元の記録から Jw_cad だけが使う情報を移す（図形を動かしたときなど）。
- *  - 曲線属性・属性フラグ・線幅（文字では寸法値の設定）
+ *  - 曲線属性・属性フラグ・線幅（文字では寸法値の設定。線・円弧は今の線の太さから決めたものを使う）
  *  - 文字: 基点の位置。文字と大きさが同じなら文字種・文字幅・間隔も（特殊記号入りの文字の幅を保つ）
  *  - 点: 仮点（印刷しない点）と、矢印などの点の種類
  */
@@ -780,7 +804,7 @@ function keepJwwAttrs(m: JwwEntity, x: JwwEntity): void {
   m.base.group = x.base.group;
   // 縦字かどうか（0x20）は今の図形に合わせ、ほかの属性は元のものを引き継ぐ
   m.base.flag = m.kind === 'moji' ? (x.base.flag & ~0x20) | (m.base.flag & 0x20) : x.base.flag;
-  m.base.penWidth = x.base.penWidth;
+  if (m.kind !== 'sen' && m.kind !== 'enko') m.base.penWidth = x.base.penWidth;
   if (m.kind === 'moji' && x.kind === 'moji') {
     m.base.penStyle = x.base.penStyle;
     const italic = (t: JwwMoji) => Math.floor(t.type / 10000) % 2;
@@ -798,6 +822,7 @@ function keepJwwAttrs(m: JwwEntity, x: JwwEntity): void {
     m.scale = x.scale;
   } else if (m.kind === 'sunpou' && x.kind === 'sunpou') {
     keepJwwAttrs(m.sen, x.sen);
+    m.sen.base.penWidth = x.sen.base.penWidth;
     keepJwwAttrs(m.moji, x.moji);
     if (m.senHo1 && x.senHo1) keepJwwAttrs(m.senHo1, x.senHo1);
     if (m.senHo2 && x.senHo2) keepJwwAttrs(m.senHo2, x.senHo2);

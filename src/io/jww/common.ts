@@ -230,6 +230,31 @@ export function jwTextSpan(s: string, sizeX: number, spacing: number): number {
 }
 
 /**
+ * 線幅の単位（mm）。Jw_cad の基本設定「線描画の最大幅」が -1 なら 1/100 mm、
+ * それ以外はプリンターのドット（多いプリンターの 600 dpi とみなす。1 ドット ≒ 0.042 mm）
+ */
+export function jwWidthUnitMm(h: JwwHeader): number {
+  return h.maxDrawWidth < 0 ? 0.01 : 25.4 / 600;
+}
+
+/**
+ * 図形の印刷の線幅（用紙の mm）。図形の線幅（Ver.3.51 以降）があればそれ、
+ * 0 なら線色ごとの印刷線幅（線色 1〜9）、SXF 拡張線色（100〜356）は 1/100 mm の線幅。決まらなければ undefined
+ */
+export function jwPenWidthMm(h: JwwHeader, penColor: number, penWidth: number): number | undefined {
+  if (penWidth > 0) return penWidth * jwWidthUnitMm(h);
+  if (penColor >= 1 && penColor <= 9) {
+    const w = h.prtPens[penColor]?.width ?? 0;
+    return w > 0 ? w * jwWidthUnitMm(h) : undefined;
+  }
+  if (penColor >= 100 && penColor <= 356) {
+    const w = h.sxfPrtPens[penColor - 100]?.width ?? 0;
+    return w > 0 ? w * 0.01 : undefined;
+  }
+  return undefined;
+}
+
+/**
  * 図形の指紋（JWW から読んだ図形が、保存までに変わったかを調べるためのもの）。
  * ID と元の記録を除いた中身を文字列にし、53 ビットのハッシュ（cyrb53）にする
  */

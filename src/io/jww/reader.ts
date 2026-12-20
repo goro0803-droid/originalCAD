@@ -6,6 +6,7 @@
  * - レイヤー: グループ・レイヤの番号から「0-2_壁」のような名前を付ける（16進数、名前は Jw_cad のレイヤ名）
  * - 色: 線色 1〜8 は AutoCAD の色番号に、SXF 拡張線色・ソリッドの任意色は RGB 色にする
  * - 線種: 図面に保存されている線種パターンから破線を作る
+ * - 線の太さ: 線色ごとの印刷線幅（図形の線幅があればそれ）を、いちばん近い線の太さにする（線・円・円弧・楕円）
  * - 寸法: 寸法線と寸法値をまとめた寸法として読む
  * - 円のソリッド（扇形・円環など）: 塗りつぶしのハッチングにする
  */
@@ -20,6 +21,7 @@ import {
   colorrefToRgb,
   JW_LINETYPES,
   jwLayerName,
+  jwPenWidthMm,
   jwTextSpan,
   jwwEntityKey,
   PEN_TO_ACI,
@@ -42,6 +44,7 @@ import {
   type JwwTen,
 } from './format.ts';
 import { $t } from '../../i18n/index.ts';
+import { lineweightOf } from '../pdf/convert.ts';
 
 /**
  * Jw_cad の図形ファイル（JWS）を開く。JWS には用紙・レイヤ名などの設定がないので、
@@ -260,13 +263,19 @@ class JwwConverter {
   }
 
   private base(b: JwwBase, s: number, lineType = true): EntityBase {
-    return {
+    const out: EntityBase = {
       id: newId(),
       layer: this.layerOf(b),
       ...this.colorOf(b.penColor),
       lineType: lineType ? this.lineTypeOf(b.penStyle) : 'CONTINUOUS',
       lineTypeScale: s / this.ltScale,
     };
+    // 線の太さは線・円・円弧・楕円だけ（文字・点・寸法・ソリッドには付けない）
+    if (lineType) {
+      const mm = jwPenWidthMm(this.h, b.penColor, b.penWidth);
+      if (mm !== undefined) out.lineWeight = lineweightOf(mm);
+    }
+    return out;
   }
 
   private count(label: string): void {
