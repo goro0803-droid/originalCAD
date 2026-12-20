@@ -13,6 +13,9 @@
  *   adSlotApp     ブラウザ版の右下の広告ユニット（300×250）の番号。空なら出さない
  *   siteUrl・sponsorUrl  お知らせの画面のリンク（src/ui/notice.ts が読む）
  *   goatcounter   アクセス数を数える GoatCounter の送り先（例 https://名前.goatcounter.com/count）。空なら数えない
+ *   googleSiteVerification  Google Search Console の確認用の HTML タグの content の値。空なら入れない
+ *
+ * siteUrl があれば、検索エンジンに知らせるページの一覧 sitemap.xml も作る（Search Console の「サイトマップ」に出す）
  *
  * 使い方: npm run site（できたものの確認は npm run site:preview）
  */
@@ -31,6 +34,8 @@ interface Config {
   adSlotBottom: string;
   adSlotApp: string;
   goatcounter?: string;
+  siteUrl?: string;
+  googleSiteVerification?: string;
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -49,6 +54,14 @@ const counter = (cfg.goatcounter ?? '').trim();
 if (counter && !/^https:\/\/[a-z0-9-]+\.goatcounter\.com\/count$/.test(counter)) {
   throw new Error(`goatcounter は「https://名前.goatcounter.com/count」の形にしてください: ${counter}`);
 }
+// Google Search Console の確認用のタグ（トップの紹介ページだけに入れる）。
+// タグをまるごと貼ったときは content の値だけを取り出す
+const gsvRaw = (cfg.googleSiteVerification ?? '').trim();
+const gsv = gsvRaw.match(/content\s*=\s*"([^"]*)"/)?.[1] ?? gsvRaw;
+if (gsv && !/^[A-Za-z0-9_-]{10,100}$/.test(gsv)) throw new Error(`googleSiteVerification の値が正しくありません: ${gsv}`);
+const gsvHead = gsv ? `<meta name="google-site-verification" content="${gsv}" />` : '';
+const siteUrl = (cfg.siteUrl ?? '').trim();
+if (siteUrl && !/^https:\/\/[^\s"<>]+\/$/.test(siteUrl)) throw new Error(`siteUrl は「https://…/」の形（最後に /）にしてください: ${siteUrl}`);
 // アクセス数を数える部品（Cookie を使わない GoatCounter）。紹介ページとブラウザ版に入れる。Windows 版には入れない
 const counterHead = counter
   ? `<script data-goatcounter="${counter}" async src="https://gc.zgo.at/count.js"></script>`
@@ -105,6 +118,7 @@ for (const page of ['index.html', 'en.html', 'privacy.html']) {
   const html = readFileSync(join(root, 'site', page), 'utf8')
     .replaceAll('{{ADS_HEAD}}', adsHead)
     .replace('</head>', counterHead ? `  ${counterHead}\n  </head>` : '</head>')
+    .replace('</head>', page === 'index.html' && gsvHead ? `  ${gsvHead}\n  </head>` : '</head>')
     .replaceAll('{{ANALYTICS_JA}}', counter ? analyticsJa : noAnalyticsJa)
     .replaceAll('{{ANALYTICS_EN}}', counter ? analyticsEn : noAnalyticsEn)
     .replaceAll('<!--AD:top-->', adBlock(cfg.adSlotTop))
@@ -128,6 +142,23 @@ writeFileSync(join(out, 'THIRD-PARTY-NOTICES.txt'), `﻿${makeNotices(root, fals
 //    （GitHub Pages は、名前が _ で始まるファイルを既定で公開しない。.nojekyll でそれを止める）
 if (client) writeFileSync(join(out, 'ads.txt'), `google.com, ${client.replace(/^ca-/, '')}, DIRECT, f08c47fec0942fa0\n`);
 writeFileSync(join(out, '.nojekyll'), '');
+
+// 5. 検索エンジンに知らせるページの一覧（日本語と英語の紹介ページは、互いに言語違いのページとして結ぶ）
+if (siteUrl) {
+  const today = new Date().toISOString().slice(0, 10);
+  const langs = `<xhtml:link rel="alternate" hreflang="ja" href="${siteUrl}" /><xhtml:link rel="alternate" hreflang="en" href="${siteUrl}en.html" />`;
+  const urls: [string, string][] = [
+    ['', langs],
+    ['en.html', langs],
+    ['app/', ''],
+    ['privacy.html', ''],
+  ];
+  const body = urls.map(([p, alt]) => `  <url><loc>${siteUrl}${p}</loc><lastmod>${today}</lastmod>${alt}</url>`).join('\n');
+  writeFileSync(
+    join(out, 'sitemap.xml'),
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${body}\n</urlset>\n`,
+  );
+}
 
 console.log(`サイト: ${out}`);
 for (const w of warnings) console.warn(`注意: ${w}`);

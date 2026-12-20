@@ -6,8 +6,9 @@
  * - 線・ポリラインの端の区間どうし（別の図形） → 角を作り、1 本のポリラインにつなぐ（AutoCAD と同じ）
  * - ポリライン(P) → すべての角をまとめて丸める（面取りする）。直線の区間の間にある円弧は置き換える。半径 0 なら円弧を外して角に戻す
  *
- * 線どうしは edit.ts の filletLines・chamferLines（円弧・線を別の図形として足す）。
+ * 線どうしは edit.ts の filletLines・chamferLines（円弧・線を別の図形として足す）。円弧・円を含むフィレットは arcfillet.ts。
  */
+import { filletCurves, isFilletCurve } from './arcfillet.ts';
 import { chamferLines, filletLines } from './edit.ts';
 import type { Entity, LineEntity, PolyVertex, PolylineEntity } from './entities.ts';
 import { add, cross, dist, dot, lineLineIntersect, mul, sub, type Vec2 } from './geometry.ts';
@@ -285,8 +286,16 @@ function joinCorner(e1: LineEntity | PolylineEntity, p1: Vec2, e2: LineEntity | 
 
 /** 2 つ選んだ図形の角（線どうしは今までどおり、ポリラインを含むときはここ） */
 export function cornerAny(e1: Entity, p1: Vec2, e2: Entity, p2: Vec2, spec: CornerSpec): CornerEdit | string {
+  const round = (e: Entity): boolean => e.type === 'arc' || e.type === 'circle';
+  if (round(e1) || round(e2)) {
+    // 円弧・円は、フィレットだけ（AutoCAD と同じく面取りはできない）
+    if (spec.k !== 'fillet') return $t`面取りできるのは線・ポリラインです`;
+    if (!isFilletCurve(e1) || !isFilletCurve(e2))
+      return e1.type === 'polyline' || e2.type === 'polyline' ? $t`ポリラインと円弧・円はつなげません` : $t`フィレットできるのは線・円弧・円・ポリラインです`;
+    return filletCurves(e1, p1, e2, p2, spec.r);
+  }
   const ok = (e: Entity): e is LineEntity | PolylineEntity => e.type === 'line' || e.type === 'polyline';
-  if (!ok(e1) || !ok(e2)) return spec.k === 'fillet' ? $t`フィレットできるのは線・ポリラインです` : $t`面取りできるのは線・ポリラインです`;
+  if (!ok(e1) || !ok(e2)) return spec.k === 'fillet' ? $t`フィレットできるのは線・円弧・円・ポリラインです` : $t`面取りできるのは線・ポリラインです`;
   if (e1.type === 'line' && e2.type === 'line') {
     if (e1.id === e2.id) return $t`同じ線です。別の線を選んでください`;
     const r = spec.k === 'fillet' ? filletLines(e1, p1, e2, p2, spec.r) : chamferLines(e1, p1, e2, p2, spec.d1, spec.d2);

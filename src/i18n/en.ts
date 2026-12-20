@@ -521,7 +521,7 @@ export const EN: Record<string, string> = {
   "1本目の面取りの距離を指定 <{}>:": "Specify first chamfer distance <{}>:",
   "2本目の面取りの距離を指定 <{}>:": "Specify second chamfer distance <{}>:",
   "1本目の線・ポリラインの区間を選択 [ポリライン(P)/距離(D)] <距離 = {}, {}>:": "Select first line or polyline segment [Polyline(P)/Distance(D)] <Distance = {}, {}>:",
-  "1本目の線・ポリラインの区間を選択 [ポリライン(P)/半径(R)] <半径 = {}>:": "Select first line or polyline segment [Polyline(P)/Radius(R)] <Radius = {}>:",
+  "1本目の図形（線・円弧・円・ポリラインの区間）を選択 [ポリライン(P)/半径(R)] <半径 = {}>:": "Select first object (line, arc, circle or polyline segment) [Polyline(P)/Radius(R)] <Radius = {}>:",
   "{}できるのは線・ポリラインです": "{} works only on lines and polylines",
   // src/tools/more2.ts
   "分ける図形を選択:": "Select object to break:",
@@ -1077,7 +1077,7 @@ export const EN: Record<string, string> = {
   "オフセット（O）": "Offset (O)",
   "トリム：クリックした部分を交点で切り取る（TR）": "Trim: cut the clicked part at intersections (TR)",
   "延長：線・ポリラインの端を次の図形まで伸ばす（EX）": "Extend: extend a line or polyline end to the next object (EX)",
-  "フィレット：線・ポリラインの角を円弧でつなぐ（半径 0 で角）（F）": "Fillet: round the corner of lines or polylines with an arc (radius 0 for a sharp corner) (F)",
+  "フィレット：線・円弧・円・ポリラインの角を円弧でつなぐ（半径 0 で角）（F）": "Fillet: round the corner of lines, arcs, circles or polylines with an arc (radius 0 for a sharp corner) (F)",
   "面取り：線・ポリラインの角を斜めに切る（CHA）": "Chamfer: cut the corner of lines or polylines at an angle (CHA)",
   "配列複写：縦横・円形に並べて複写（AR）": "Array: copy in rows and columns or around a center (AR)",
   "分解：ブロック・寸法・ポリラインをばらす（X）": "Explode: break blocks, dimensions and polylines apart (X)",
@@ -1406,7 +1406,7 @@ export const EN: Record<string, string> = {
   "隣り合う区間（間に円弧の区間が 1 つまで）を選んでください": "Select adjacent segments (at most one arc segment between them)",
   "閉じたポリラインは、ほかの図形とつなげません": "A closed polyline cannot be joined to other objects",
   "ポリラインは端の区間を選んでください": "Select an end segment of the polyline",
-  "フィレットできるのは線・ポリラインです": "Only lines and polylines can be filleted",
+  "フィレットできるのは線・円弧・円・ポリラインです": "Only lines, arcs, circles and polylines can be filleted",
   "面取りできるのは線・ポリラインです": "Only lines and polylines can be chamfered",
   "同じ線です。別の線を選んでください": "That is the same line. Select a different line",
   "角のないポリラインです": "The polyline has no corners",
@@ -1454,4 +1454,12 @@ export const EN: Record<string, string> = {
   "タグ: {}": "Tag: {}",
   "種類": "Type",
   "属性の編集…": "Edit Attributes…",
+
+  // ---- 0.37.0: 円弧・円のフィレット
+  "2本目の図形（線・円弧・円・ポリラインの区間）を選択:": "Select second object (line, arc, circle or polyline segment):",
+  "ポリラインと円弧・円はつなげません": "A polyline cannot be filleted with an arc or circle",
+  "円どうしは半径 0 ではつなげません": "Two circles cannot be joined with radius 0",
+  "交わらないため、半径 0 ではつなげません": "The objects do not intersect, so they cannot be joined with radius 0",
+  "同じ図形です。別の図形を選んでください": "That is the same object. Select a different object",
+  "この半径では、円弧でつなげません": "Cannot connect them with an arc of this radius",
 };

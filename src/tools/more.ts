@@ -709,13 +709,13 @@ export class CornerTool extends Tool {
       case 'd2':
         return $t`2本目の面取りの距離を指定 <${C.d2}>:`;
       case 'second':
-        return $t`2本目の線・ポリラインの区間を選択:`;
+        return this.chamfer ? $t`2本目の線・ポリラインの区間を選択:` : $t`2本目の図形（線・円弧・円・ポリラインの区間）を選択:`;
       case 'poly':
         return this.chamfer ? $t`角をまとめて面取りするポリラインを選択:` : $t`角をまとめて丸めるポリラインを選択:`;
       default:
         return this.chamfer
           ? $t`1本目の線・ポリラインの区間を選択 [ポリライン(P)/距離(D)] <距離 = ${C.d1}, ${C.d2}>:`
-          : $t`1本目の線・ポリラインの区間を選択 [ポリライン(P)/半径(R)] <半径 = ${C.radius}>:`;
+          : $t`1本目の図形（線・円弧・円・ポリラインの区間）を選択 [ポリライン(P)/半径(R)] <半径 = ${C.radius}>:`;
     }
   }
 
@@ -787,8 +787,12 @@ export class CornerTool extends Tool {
       this.finish();
       return;
     }
-    if (e.type !== 'line' && e.type !== 'polyline') {
+    if (this.chamfer && e.type !== 'line' && e.type !== 'polyline') {
       this.host.log($t`${this.label}できるのは線・ポリラインです`);
+      return;
+    }
+    if (!this.chamfer && e.type !== 'line' && e.type !== 'polyline' && e.type !== 'arc' && e.type !== 'circle') {
+      this.host.log($t`フィレットできるのは線・円弧・円・ポリラインです`);
       return;
     }
     if (this.phase === 'first') {
@@ -799,7 +803,8 @@ export class CornerTool extends Tool {
       return;
     }
     if (!this.first) return;
-    if (e.id === this.first.e.id && e.type === 'line') return;
+    // 同じ図形を 2 回選べるのはポリラインだけ（隣り合う区間の角）
+    if (e.id === this.first.e.id && e.type !== 'polyline') return;
     const r = cornerAny(this.first.e, this.first.p, e, p, this.spec);
     if (typeof r === 'string') {
       this.host.log(r);

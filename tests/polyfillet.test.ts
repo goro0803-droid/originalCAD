@@ -125,7 +125,10 @@ describe('別の図形どうし → 1 本のポリラインにつなぐ', () => 
     expect(r.replace.map(([, e]) => e.type)).toEqual(['line', 'line']);
     expect(r.add[0].type).toBe('arc');
     expect((r.add[0] as ArcEntity).r).toBe(10);
-    expect(typeof cornerAny(h, { x: 50, y: 0 }, { ...baseProps(), type: 'circle', c: { x: 0, y: 0 }, r: 5 }, { x: 5, y: 0 }, fil(1))).toBe('string');
+    // 線と円は 0.37.0 からつなげる（円はそのまま、円弧を足す。くわしくは arcfillet.test.ts）
+    const withCircle = cornerAny(h, { x: 50, y: 0 }, { ...baseProps(), type: 'circle', c: { x: 0, y: 0 }, r: 5 }, { x: 5, y: 0 }, fil(1)) as CornerEdit;
+    expect(withCircle.add.map((e) => e.type)).toEqual(['arc']);
+    expect(withCircle.replace.map(([, e]) => e.type)).toEqual(['line']);
   });
 });
 
