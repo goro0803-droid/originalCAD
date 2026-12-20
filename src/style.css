@@ -1015,6 +1015,29 @@ html[lang='en'] #main:has(#ad-slot:not([hidden])) {
 .bedit-bar[hidden] {
   display: none;
 }
+/* 時間のかかる読み込みの帯（大きな DWG など） */
+.busy-bar {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  border: 1px solid var(--accent, #4a9eff);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+  z-index: 3;
+}
+.busy-bar[hidden] {
+  display: none;
+}
+.busy-bar button {
+  white-space: nowrap;
+}
 .bedit-name {
   font-weight: 600;
   color: #ff9f1a;

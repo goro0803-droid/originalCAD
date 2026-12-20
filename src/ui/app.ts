@@ -29,6 +29,7 @@ import { findSnap, SNAP_LABELS, type SnapPoint } from '../core/snap.ts';
 import type { Measure } from '../core/textlayout.ts';
 import type { ImportReport } from '../io/dxf/reader.ts';
 import { detectFormat, OPEN_ACCEPT, openCadFile, SAVE_FORMATS, type OpenOptions } from '../io/formats.ts';
+import { cancelDwgRead, DwgReadCancelled } from '../io/dwg/client.ts';
 import { PdfSource } from '../io/pdf/index.ts';
 import { SvgSource } from '../io/svg/reader.ts';
 import { HpglSource } from '../io/hpgl/reader.ts';
@@ -188,6 +189,8 @@ export class App implements CommandHost {
   } | null = null;
   /** ブロックの編集中に、作図領域の上に出す帯（名前と閉じるボタン） */
   private beditBar: HTMLElement;
+  /** 時間のかかる読み込みの間、作図領域の上に出す帯（経過時間とやめるボタン） */
+  private busyBar: HTMLElement;
 
   constructor(els: AppElements) {
     this.els = els;
@@ -201,6 +204,9 @@ export class App implements CommandHost {
     this.beditBar = el('div', 'bedit-bar');
     this.beditBar.hidden = true;
     els.canvas.parentElement!.appendChild(this.beditBar);
+    this.busyBar = el('div', 'busy-bar');
+    this.busyBar.hidden = true;
+    els.canvas.parentElement!.appendChild(this.busyBar);
     this.history.onChange = () => this.onDocChanged();
     this.setupCanvas();
     this.setupKeyboard();
@@ -625,8 +631,14 @@ export class App implements CommandHost {
 
   /** DWG 読み込み部品（WebAssembly）を一度でも使ったか */
   private dwgUsed = false;
+  /** ファイルを読み込んでいる最中か（大きな DWG は裏で読むので、その間も画面を使える） */
+  private opening = false;
 
   private async openBytes(name: string, bytes: Uint8Array, path: string | null): Promise<void> {
+    if (this.opening) {
+      this.log($t`別のファイルを読み込んでいます。終わってから開いてください`, 'error');
+      return;
+    }
     const fmt = detectFormat(name, bytes);
     if (fmt === 'dwg' && !this.dwgUsed) {
       this.dwgUsed = true;
@@ -665,12 +677,72 @@ export class App implements CommandHost {
       opts = { hpgl: { scale: choice.scale, text: choice.text, source: src } };
     }
     const t0 = performance.now();
-    const { doc, report } = await openCadFile(name, bytes, opts);
-    const xr = await this.resolveOnOpen(doc, path);
-    this.filePath = path;
-    this.setDocument(doc);
-    this.logReport(doc, report, performance.now() - t0);
-    for (const r of xr) this.log(r.message, r.ok ? undefined : 'error');
+    const before = this.doc;
+    const v0 = before.version;
+    this.opening = true;
+    try {
+      // DWG は裏（Web Worker）で読む。読んでいる間は帯に経過時間を出し、やめられるようにする
+      const hide = fmt === 'dwg' ? this.showBusy($t`DWG を読み込んでいます: ${name}`, () => cancelDwgRead()) : null;
+      let res;
+      try {
+        res = await openCadFile(name, bytes, opts);
+      } catch (err) {
+        if (err instanceof DwgReadCancelled) {
+          this.log(err.message);
+          return;
+        }
+        throw err;
+      } finally {
+        hide?.();
+      }
+      const { doc, report } = res;
+      // 読み込んでいる間に、ブロックの編集を始めたり、図面を変えたりしていたら
+      if (this.inBlockEditor()) return;
+      if ((this.doc !== before || this.doc.version !== v0) && this.isDirty()) {
+        if (!(await confirmAsk($t`読み込んでいる間に図面が変わりました。変更を捨てて ${name} を開きますか？`))) {
+          this.log($t`${name} を開くのをやめました`);
+          return;
+        }
+      }
+      const xr = await this.resolveOnOpen(doc, path);
+      this.filePath = path;
+      this.setDocument(doc);
+      this.logReport(doc, report, performance.now() - t0);
+      for (const r of xr) this.log(r.message, r.ok ? undefined : 'error');
+    } finally {
+      this.opening = false;
+    }
+  }
+
+  /**
+   * 作図領域の上に「〜しています（○ 秒）［やめる］」の帯を出す。すぐ終わるときにちらつかないよう、少し待ってから出す。
+   * 返す関数で帯を消す
+   */
+  private showBusy(text: string, cancel: (() => void) | null): () => void {
+    const bar = this.busyBar;
+    const start = performance.now();
+    const label = el('span', 'busy-text');
+    const tick = () => {
+      label.textContent = $t`${text}（${Math.floor((performance.now() - start) / 1000)} 秒）`;
+    };
+    tick();
+    bar.replaceChildren(label);
+    if (cancel) {
+      const b = el('button', 'busy-cancel');
+      b.type = 'button';
+      b.textContent = $t`やめる`;
+      b.title = $t`読み込みをやめて、今の図面に戻る`;
+      b.onclick = () => cancel();
+      bar.append(b);
+    }
+    const timer = setInterval(tick, 1000);
+    const show = setTimeout(() => (bar.hidden = false), 300);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(show);
+      bar.hidden = true;
+      bar.replaceChildren();
+    };
   }
 
   // ===========================================================================

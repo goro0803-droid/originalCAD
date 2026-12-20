@@ -1525,4 +1525,14 @@ export const EN: Record<string, string> = {
   "変更を捨てて、元の図面に戻る": "Discard the changes and return to the drawing",
   "ブロックの編集: {} — ": "Block editor: {} — ",
   "基点": "Base point",
+
+  // ---- 0.41.0: 大きな DWG を裏（Web Worker）で読む
+  "DWG の読み込みをやめました": "Stopped loading the DWG",
+  "別のファイルを読み込んでいます。終わってから開いてください": "Another file is still loading. Open this one after it finishes",
+  "DWG を読み込んでいます: {}": "Loading DWG: {}",
+  "読み込んでいる間に図面が変わりました。変更を捨てて {} を開きますか？": "The drawing changed while loading. Discard the changes and open {}?",
+  "{} を開くのをやめました": "Did not open {}",
+  "{}（{} 秒）": "{} ({} s)",
+  "やめる": "Stop",
+  "読み込みをやめて、今の図面に戻る": "Stop loading and stay on the current drawing",
 };

@@ -8,6 +8,8 @@ import { readDxf, type ImportReport } from './dxf/reader.ts';
 import { dxfR12LayoutNotes, writeDxfR12 } from './dxf/writer.ts';
 import { DEFAULT_DXF_VERSION, dxf2000Notes, writeDxf2000, type DxfVersion } from './dxf/writer2000.ts';
 import { writeDwgVia, type DwgConverter } from './dwgwriter.ts';
+// 窓口は小さい。LibreDWG（WebAssembly）は、DWG を初めて開くときに Worker の中で読み込む
+import { readDwgBackground } from './dwg/client.ts';
 import { readJwc, readJws, readJww } from './jww/reader.ts';
 import { writeJww, type JwwWriteOptions } from './jww/writer.ts';
 import { readP21, readSfc, readSxfZip, writeSxf, writeSxfZip, type SxfWriteOptions } from './sxf/index.ts';
@@ -107,7 +109,7 @@ export interface OpenOptions {
   hpgl?: HpglReadOptions;
 }
 
-/** ファイルを開く。DWG のときは読み込み部品（WebAssembly）を初回だけ取り寄せるので非同期 */
+/** ファイルを開く。DWG のときは読み込み部品（WebAssembly）を初回だけ取り寄せ、裏（Web Worker）で読むので非同期 */
 export async function openCadFile(name: string, bytes: Uint8Array, opts: OpenOptions = {}): Promise<OpenResult> {
   const fmt = detectFormat(name, bytes);
   switch (fmt) {
@@ -124,8 +126,8 @@ export async function openCadFile(name: string, bytes: Uint8Array, opts: OpenOpt
     case 'dxf':
       return readDxf(bytes, name);
     case 'dwg': {
-      const { readDwgFile } = await import('./dwg/loader.ts');
-      return readDwgFile(bytes, name);
+      // 大きな DWG でも画面が止まらないように、裏（Web Worker）で読む
+      return readDwgBackground(bytes, name);
     }
     case 'jww':
       return readJww(bytes, name);

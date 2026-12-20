@@ -80,6 +80,11 @@ export function setLangForTest(l: Lang): void {
   lang = l;
 }
 
+/** Web Worker 用: 画面側の言語に合わせる（Worker では覚えた言語を読めないため） */
+export function setLangInWorker(l: Lang): void {
+  lang = l;
+}
+
 /** 日本語の文言の鍵（値の所を {} にしたもの） */
 export const keyOf = (strings: readonly string[]): string => strings.join('{}');
 
